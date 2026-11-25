@@ -454,9 +454,7 @@ function AuthenticatedApp({ user, onLogout }) {
 
   // 加载会话历史
   const handleLoadSession = useCallback((targetSessionId) => {
-    // Keep the chat hook and history hook on the same active session.
     setContextMessage(null);
-    setSessionId(targetSessionId);
     loadSessionHistory(targetSessionId, setMessages, setSuggestions);
   }, [loadSessionHistory, setMessages, setSuggestions, setSessionId]);
 
@@ -472,7 +470,6 @@ function AuthenticatedApp({ user, onLogout }) {
   const handleHistorySessionSelect = useCallback((targetSessionId) => {
     setContextMessage(null);
     loadSessionHistory(targetSessionId, setMessages, setSuggestions);
-    setSessionId(targetSessionId);
   }, [loadSessionHistory, setMessages, setSuggestions, setSessionId]);
 
   const handleSelectContextMessage = useCallback((messageItem) => {

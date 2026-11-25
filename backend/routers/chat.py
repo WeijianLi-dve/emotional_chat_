@@ -388,7 +388,7 @@ async def get_available_chat_models():
 @router.get("/sessions/{session_id}/history")
 async def get_session_history(
     session_id: str,
-    limit: int = Query(20, ge=1, le=200),
+    limit: int = Query(20, ge=1, le=500),
 ):
     """获取会话历史"""
     try:

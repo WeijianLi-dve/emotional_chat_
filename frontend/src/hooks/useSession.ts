@@ -167,12 +167,16 @@ export const useSession = (currentUserId) => {
       setSuggestions([]);
     } catch (error) {
       console.error('加载会话历史失败:', error);
+      message.error(
+        error.response?.data?.detail ||
+          '加载该对话失败，请稍后重试。',
+      );
     } finally {
       isLoadingHistoryRef.current = false;
       currentLoadingSessionIdRef.current = null;
       setIsLoadingSession(false);
     }
-  }, []);
+  }, [message]);
 
   const deleteConversation = useCallback(async (targetSessionId, currentSessionId, setMessages, setSessionId, setSuggestions) => {
     const confirmed = await confirm({

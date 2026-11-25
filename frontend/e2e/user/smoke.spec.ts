@@ -38,6 +38,35 @@ const history = {
   ],
 };
 
+const otherSession = {
+  session_id: 'session-other',
+  title: '天气与出行讨论',
+  updated_at: '2026-11-24T09:00:00+08:00',
+  created_at: '2026-11-24T08:45:00+08:00',
+  pinned: false,
+  folder: null,
+  tags: [],
+};
+
+const otherHistory = {
+  session_id: otherSession.session_id,
+  messages: [
+    {
+      id: 3,
+      role: 'user',
+      content: '今天出门需要带伞吗？',
+      timestamp: '2026-11-24T09:01:00+08:00',
+    },
+    {
+      id: 4,
+      role: 'assistant',
+      content: '我先帮你确认实时天气，再给出出行建议。',
+      timestamp: '2026-11-24T09:01:05+08:00',
+      sources: [],
+    },
+  ],
+};
+
 async function mockBackend(
   page: Page,
   options: { sessionsDelayMs?: number } = {},
@@ -114,13 +143,15 @@ async function mockBackend(
       if (options.sessionsDelayMs) {
         await new Promise((resolve) => setTimeout(resolve, options.sessionsDelayMs));
       }
-      return route.fulfill({ json: { sessions: [session] } });
+      return route.fulfill({ json: { sessions: [session, otherSession] } });
     }
     if (path.endsWith('/sessions/search')) {
       return route.fulfill({ json: { sessions: [session] } });
     }
-    if (path === `/chat/sessions/${session.session_id}/history`) {
-      return route.fulfill({ json: history });
+    if (path.endsWith('/history')) {
+      return route.fulfill({
+        json: path.includes(otherSession.session_id) ? otherHistory : history,
+      });
     }
     if (path === `/memory/users/${user.user_id}/memories/search`) {
       return route.fulfill({
@@ -298,6 +329,21 @@ test('历史恢复并展示当前会话相关记忆', async ({ page }) => {
   await page.getByPlaceholder('搜索真实记忆').fill('许三观');
   await memoryCard.getByRole('button', { name: '搜索记忆' }).click();
   await expect(memoryCard.getByText('正在读《许三观卖血记》')).toBeVisible();
+});
+
+test('切换历史对话时正文不会串到其他会话', async ({ page }) => {
+  await signIn(page);
+
+  await page.getByText('今天的读书讨论', { exact: true }).click();
+  await expect(page.getByText('许三观第一次卖血说明了什么？')).toBeVisible();
+
+  await page.getByText('天气与出行讨论', { exact: true }).click();
+  await expect(page.getByText('今天出门需要带伞吗？')).toBeVisible();
+  await expect(page.getByText('许三观第一次卖血说明了什么？')).toHaveCount(0);
+
+  await page.getByText('今天的读书讨论', { exact: true }).click();
+  await expect(page.getByText('许三观第一次卖血说明了什么？')).toBeVisible();
+  await expect(page.getByText('今天出门需要带伞吗？')).toHaveCount(0);
 });
 
 test('通知授权从点击到订阅保存能够完成', async ({ context, page }) => {
