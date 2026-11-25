@@ -1505,8 +1505,17 @@ class ChatService:
             try:
                 with DatabaseManager() as db:
                     # 如果是新会话，创建会话记录
-                    if not request.session_id:
+                    session = (
+                        db.db.query(ChatSession)
+                        .filter(ChatSession.session_id == session_id)
+                        .first()
+                    )
+                    if not session:
                         db.create_session(session_id, user_id)
+                    elif session.user_id != user_id:
+                        raise PermissionError(
+                            "session does not belong to this user"
+                        )
                     
                     # RAG分支需要保存用户消息和AI回复
                     db.save_message(

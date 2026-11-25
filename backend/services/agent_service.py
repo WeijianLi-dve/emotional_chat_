@@ -10,6 +10,10 @@ from datetime import datetime
 from backend.agent import AgentCore, get_agent_core
 from backend.database import DatabaseManager
 from backend.services.crisis_safety_service import CrisisSafetyService
+from backend.logging_config import get_logger
+
+
+logger = get_logger(__name__)
 
 
 class AgentService:
@@ -106,12 +110,12 @@ class AgentService:
             }
         
         except Exception as e:
-            print(f"Agent处理失败: {str(e)}")
+            logger.error("Agent处理失败: %s", e, exc_info=True)
             
             # 降级到普通模式
             return {
                 "success": False,
-                "error": str(e),
+                "error": "Agent服务暂时不可用",
                 "mode": "fallback"
             }
     

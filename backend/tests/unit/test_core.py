@@ -61,7 +61,14 @@ class TestConfig:
         assert "openai" in config_dict
         assert "api" in config_dict
     
-    @patch.dict('os.environ', {'ENVIRONMENT': 'production', 'DEBUG': 'false'})
+    @patch.dict(
+        "os.environ",
+        {
+            "ENVIRONMENT": "production",
+            "DEBUG": "false",
+            "SECRET_KEY": "test-production-secret-with-enough-entropy",
+        },
+    )
     def test_config_from_env(self):
         """测试从环境变量加载配置"""
         config = Config()

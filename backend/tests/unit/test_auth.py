@@ -5,7 +5,9 @@ import jwt
 from starlette.responses import Response
 
 from backend.auth.security import (
+    create_app_lock_token,
     create_access_token,
+    decode_app_lock_token,
     decode_access_token,
     hash_password,
     verify_password,
@@ -71,3 +73,11 @@ def test_sso_state_rejects_protocol_relative_redirect():
     state = decode_state(create_state("//attacker.example/path"))
 
     assert state["return_to"] == "/dashboard"
+
+
+def test_app_lock_token_is_scoped_to_user_and_type():
+    token = create_app_lock_token(user_id="alice")
+    payload = decode_app_lock_token(token)
+
+    assert payload["sub"] == "alice"
+    assert payload["type"] == "app_lock"

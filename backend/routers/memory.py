@@ -108,8 +108,9 @@ async def update_memory_policy(
 
 
 @router.get("/evaluation/semantic-conflicts")
-async def get_semantic_conflict_evaluation():
+async def get_semantic_conflict_evaluation(request: Request):
     """Read the current annotation set and its latest predictions."""
+    require_roles(request, "admin", "super_admin")
     annotations = semantic_conflict_evaluation_service.list_annotations()
     return {
         "annotations": annotations,
@@ -122,8 +123,10 @@ async def get_semantic_conflict_evaluation():
 @router.post("/evaluation/semantic-conflicts/run")
 async def run_semantic_conflict_evaluation(
     payload: SemanticConflictEvaluationRequest,
+    request: Request,
 ):
     """Run precision/recall evaluation against the labelled pair dataset."""
+    require_roles(request, "admin", "super_admin")
     return await asyncio.to_thread(
         semantic_conflict_evaluation_service.evaluate,
         use_llm=payload.use_llm,
@@ -179,7 +182,7 @@ async def get_user_memories(
         }
     except Exception as e:
         logger.error(f"获取用户记忆失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取用户记忆失败") from e
 
 
 @router.get("/users/{user_id}/memories/important")
@@ -201,7 +204,7 @@ async def get_important_memories(user_id: str, limit: int = 5):
         }
     except Exception as e:
         logger.error(f"获取重要记忆失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取重要记忆失败") from e
 
 
 @router.get("/users/{user_id}/timeline")
@@ -250,7 +253,7 @@ async def search_memories(
         }
     except Exception as e:
         logger.error(f"搜索记忆失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="搜索记忆失败") from e
 
 
 @router.delete("/users/{user_id}/memories/{memory_id}")
@@ -276,7 +279,7 @@ async def delete_memory(user_id: str, memory_id: str):
         raise
     except Exception as e:
         logger.error(f"删除记忆失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="删除记忆失败") from e
 
 
 @router.patch("/users/{user_id}/memories/{memory_id}/importance")
@@ -303,7 +306,7 @@ async def update_memory_importance(
         raise
     except Exception as e:
         logger.error(f"更新记忆重要性失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="更新记忆重要性失败") from e
 
 
 @router.patch("/users/{user_id}/memories/{memory_id}/confirmation")
@@ -543,7 +546,7 @@ async def get_emotion_trend(user_id: str, days: int = 7):
         }
     except Exception as e:
         logger.error(f"获取情绪趋势失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取情绪趋势失败") from e
 
 
 @router.get("/users/{user_id}/statistics")
@@ -563,7 +566,7 @@ async def get_memory_statistics(user_id: str):
         }
     except Exception as e:
         logger.error(f"获取记忆统计失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取记忆统计失败") from e
 
 
 @router.get("/users/{user_id}/profile")
@@ -583,7 +586,7 @@ async def get_user_profile(user_id: str):
         }
     except Exception as e:
         logger.error(f"获取用户画像失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取用户画像失败") from e
 
 
 @router.put("/users/{user_id}/profile")
@@ -605,5 +608,5 @@ async def update_user_profile(user_id: str, updates: dict):
         }
     except Exception as e:
         logger.error(f"更新用户画像失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="更新用户画像失败") from e
 

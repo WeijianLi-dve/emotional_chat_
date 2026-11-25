@@ -20,34 +20,42 @@ export interface AdminUser {
 
 export interface LoginResponse {
   access_token: string;
-  refresh_token: string;
+  refresh_token?: string;
   user: AdminUser;
 }
 
 const ACCESS_TOKEN_KEY = 'xinyu_admin_access_token';
-const REFRESH_TOKEN_KEY = 'xinyu_admin_refresh_token';
+const LEGACY_REFRESH_TOKEN_KEY = 'xinyu_admin_refresh_token';
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api-proxy';
 export const apiBaseUrl = BASE_URL;
 
-export const getAccessToken = () => localStorage.getItem(ACCESS_TOKEN_KEY);
-export const getRefreshToken = () => localStorage.getItem(REFRESH_TOKEN_KEY);
+export const getAccessToken = () =>
+  sessionStorage.getItem(ACCESS_TOKEN_KEY)
+  || localStorage.getItem(ACCESS_TOKEN_KEY);
 
-export const storeTokens = (accessToken: string, refreshToken?: string) => {
-  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-  if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+export const storeTokens = (accessToken: string, _refreshToken?: string) => {
+  sessionStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
 };
 
 export const clearTokens = () => {
+  sessionStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
 };
 
 export const api = axios.create({
   baseURL: BASE_URL,
   timeout: 30000,
+  withCredentials: true,
 });
 
-const refreshClient = axios.create({ baseURL: BASE_URL, timeout: 15000 });
+const refreshClient = axios.create({
+  baseURL: BASE_URL,
+  timeout: 15000,
+  withCredentials: true,
+});
 
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAccessToken();
@@ -62,10 +70,8 @@ api.interceptors.response.use(
       _retry?: boolean;
       skipAuthRefresh?: boolean;
     }) | undefined;
-    const refreshToken = getRefreshToken();
     if (
       error.response?.status === 401 &&
-      refreshToken &&
       original &&
       !original._retry &&
       !original.skipAuthRefresh
@@ -74,9 +80,9 @@ api.interceptors.response.use(
       try {
         const { data } = await refreshClient.post<LoginResponse>(
           `${BASE_URL}/auth/refresh`,
-          { refresh_token: refreshToken }
+          {}
         );
-        storeTokens(data.access_token, data.refresh_token);
+        storeTokens(data.access_token);
         window.dispatchEvent(new CustomEvent('admin-auth-refreshed', { detail: data.user }));
         original.headers.Authorization = `Bearer ${data.access_token}`;
         return api(original);
@@ -90,18 +96,26 @@ api.interceptors.response.use(
 );
 
 export const authApi = {
+  refresh: async () => {
+    const { data } = await refreshClient.post<LoginResponse>(
+      `${BASE_URL}/auth/refresh`,
+      {}
+    );
+    storeTokens(data.access_token);
+    return data.user;
+  },
   login: async (username: string, password: string, mfaCode?: string) => {
     const { data } = await api.post<LoginResponse>('/auth/admin/login', {
       username,
       password,
       ...(mfaCode ? { mfa_code: mfaCode } : {}),
     });
-    storeTokens(data.access_token, data.refresh_token);
+    storeTokens(data.access_token);
     return data.user;
   },
   completeSso: async (code: string) => {
     const { data } = await api.post<LoginResponse>('/auth/sso/exchange', { code });
-    storeTokens(data.access_token, data.refresh_token);
+    storeTokens(data.access_token);
     return data.user;
   },
   me: async () => {

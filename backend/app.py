@@ -36,7 +36,7 @@ except ImportError:
 
 from backend.auth.access import enforce_path_scope
 from backend.auth.router import router as auth_router
-from backend.auth.security import decode_access_token
+from backend.auth.security import decode_access_token, decode_app_lock_token
 from backend.services.privacy_service import privacy_service
 from backend.routers.care import router as care_router
 from backend.routers.skills import router as skills_router
@@ -149,6 +149,8 @@ def _validate_runtime_security() -> None:
         raise RuntimeError("生产环境禁止启用 CORS_ALLOW_ALL")
     if Config.AUTH_EXPOSE_RESET_TOKEN or Config.AUTH_EXPOSE_VERIFICATION_CODE:
         raise RuntimeError("生产环境禁止在 API 响应中暴露重置令牌或验证码")
+    if not Config.AUTH_COOKIE_SECURE:
+        raise RuntimeError("生产环境必须启用 AUTH_COOKIE_SECURE=1")
 
 
 def _resolve_swagger_ui_dir() -> Path | None:
@@ -288,6 +290,22 @@ def create_app() -> FastAPI:
             response = await call_next(request)
             status_code = response.status_code
             response.headers["X-Request-ID"] = request_id
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault(
+                "Referrer-Policy",
+                "strict-origin-when-cross-origin",
+            )
+            response.headers.setdefault(
+                "Permissions-Policy",
+                "camera=(), geolocation=(self), microphone=(self)",
+            )
+            forwarded_proto = request.headers.get("X-Forwarded-Proto", "")
+            if request.url.scheme == "https" or forwarded_proto == "https":
+                response.headers.setdefault(
+                    "Strict-Transport-Security",
+                    "max-age=31536000; includeSubDomains",
+                )
             return response
         except Exception:
             status_code = 500
@@ -343,10 +361,19 @@ def create_app() -> FastAPI:
 
         try:
             payload = decode_access_token(token)
-            from backend.database import DatabaseManager, User
+            from backend.database import (
+                DatabaseManager,
+                User,
+                UserAppLockSetting,
+            )
 
             with DatabaseManager() as db:
                 user = db.db.query(User).filter(User.user_id == payload["sub"]).first()
+                app_lock = (
+                    db.db.query(UserAppLockSetting)
+                    .filter(UserAppLockSetting.user_id == payload["sub"])
+                    .first()
+                )
             if not user or not user.is_active:
                 raise ValueError("inactive user")
             if payload.get("type", "access") != "access":
@@ -359,6 +386,29 @@ def create_app() -> FastAPI:
                 "role": user.role or "user",
             }
             enforce_path_scope(path, current_user)
+            if (
+                app_lock
+                and app_lock.enabled
+                and path
+                not in {
+                    "/auth/logout",
+                    "/personal/app-lock/status",
+                    "/personal/app-lock/verify",
+                }
+            ):
+                unlock_token = request.headers.get("X-App-Lock-Token", "")
+                try:
+                    unlock_payload = decode_app_lock_token(unlock_token)
+                except Exception as exc:
+                    raise HTTPException(
+                        status_code=423,
+                        detail="应用锁未解锁",
+                    ) from exc
+                if unlock_payload.get("sub") != user.user_id:
+                    raise HTTPException(
+                        status_code=423,
+                        detail="应用锁未解锁",
+                    )
             request.state.current_user = current_user
         except HTTPException as exc:
             return JSONResponse(

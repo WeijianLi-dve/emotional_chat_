@@ -3,6 +3,10 @@ import styled from 'styled-components';
 import { Fingerprint, Lock, Unlock } from 'lucide-react';
 import ChatAPI from '../services/ChatAPI';
 import { useAppFeedback } from '../contexts/AppFeedbackContext';
+import {
+  clearAppLockToken,
+  storeAppLockToken,
+} from '../services/tokenStorage';
 
 const Screen = styled.main`
   min-height: 100vh;
@@ -116,6 +120,7 @@ const AppLockGate = ({ user, children }) => {
       statusRef.current = result;
       setStatus(result);
       if (result.enabled && lockOnEnable && !wasEnabled) {
+        clearAppLockToken();
         setLocked(true);
         setPin('');
       }
@@ -132,6 +137,7 @@ const AppLockGate = ({ user, children }) => {
   const lock = useCallback(() => {
     if (statusRef.current?.enabled) {
       setLocked(true);
+      clearAppLockToken();
       setPin('');
     }
   }, []);
@@ -202,6 +208,7 @@ const AppLockGate = ({ user, children }) => {
         statusRef.current = result;
         setStatus(result);
         setLocked(Boolean(result.enabled));
+        if (result.enabled) clearAppLockToken();
       })
       .catch(() => {
         if (!active) return;
@@ -243,7 +250,8 @@ const AppLockGate = ({ user, children }) => {
     if (pin.length < 4) return;
     setBusy(true);
     try {
-      await ChatAPI.verifyAppLock(pin);
+      const verified = await ChatAPI.verifyAppLock(pin);
+      storeAppLockToken(verified.unlock_token);
       setLocked(false);
       setPin('');
       lastActivityRef.current = Date.now();
@@ -281,8 +289,7 @@ const AppLockGate = ({ user, children }) => {
                 type="button"
                 onClick={async () => {
                   if (await unlockWithBiometric()) {
-                    setLocked(false);
-                    lastActivityRef.current = Date.now();
+                    message.info('设备生物识别已通过，请继续输入 PIN 解锁服务端数据。');
                   } else {
                     message.warning('生物识别未通过，请使用 PIN。');
                   }

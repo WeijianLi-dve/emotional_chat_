@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend.auth.access import get_current_user_id
+from backend.auth.security import create_app_lock_token
 from backend.services.personal_product_service import personal_product_service
 
 
@@ -319,12 +321,16 @@ async def configure_app_lock(
 
 @router.post("/app-lock/verify")
 async def verify_app_lock(payload: AppLockVerifyRequest, request: Request):
+    user_id = get_current_user_id(request)
     if not personal_product_service.verify_app_lock(
-        get_current_user_id(request),
+        user_id,
         payload.pin,
     ):
         raise HTTPException(status_code=403, detail="应用锁 PIN 不正确")
-    return {"verified": True}
+    return {
+        "verified": True,
+        "unlock_token": create_app_lock_token(user_id=user_id),
+    }
 
 
 @router.post("/backup/export")
@@ -332,7 +338,8 @@ async def export_encrypted_backup(
     payload: BackupExportRequest,
     request: Request,
 ):
-    return personal_product_service.export_encrypted_backup(
+    return await asyncio.to_thread(
+        personal_product_service.export_encrypted_backup,
         get_current_user_id(request),
         payload.password,
     )
@@ -344,7 +351,8 @@ async def restore_encrypted_backup(
     request: Request,
 ):
     try:
-        return personal_product_service.restore_encrypted_backup(
+        return await asyncio.to_thread(
+            personal_product_service.restore_encrypted_backup,
             get_current_user_id(request),
             payload.backup,
             payload.password,

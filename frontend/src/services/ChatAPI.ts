@@ -1,5 +1,9 @@
 import axios from 'axios';
-import { getStoredToken, storeTokens } from './tokenStorage';
+import {
+  getAppLockToken,
+  getStoredToken,
+  storeTokens,
+} from './tokenStorage';
 
 // Use local server for development, external server for production
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
@@ -23,6 +27,11 @@ axios.interceptors.request.use((config) => {
   if (token) {
     config.headers = config.headers || ({} as any);
     (config.headers as any).Authorization = `Bearer ${token}`;
+  }
+  const appLockToken = getAppLockToken();
+  if (appLockToken) {
+    config.headers = config.headers || ({} as any);
+    (config.headers as any)['X-App-Lock-Token'] = appLockToken;
   }
   return config;
 });
@@ -100,7 +109,12 @@ class ChatAPI {
           body: formData,
           signal: controller.signal,
           credentials: 'include',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(getAppLockToken()
+              ? { 'X-App-Lock-Token': getAppLockToken() as string }
+              : {}),
+          },
         });
         let response = await requestStream();
 

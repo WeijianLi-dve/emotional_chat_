@@ -10,7 +10,11 @@ from backend.models import ChatRequest, ChatResponse
 from backend.services.enhanced_chat_service import EnhancedChatService
 from backend.services.lazy_proxy import LazyServiceProxy
 from backend.logging_config import get_logger
-from backend.auth.access import require_session_owner_if_exists, require_user_scope
+from backend.auth.access import (
+    enforce_user_rate_limit,
+    require_session_owner_if_exists,
+    require_user_scope,
+)
 
 router = APIRouter(prefix="/enhanced-chat", tags=["增强版聊天"])
 logger = get_logger(__name__)
@@ -38,6 +42,7 @@ async def enhanced_chat(payload: ChatRequest, request: Request):
     """
     try:
         payload.user_id = require_user_scope(request, payload.user_id)
+        enforce_user_rate_limit(request, action="enhanced-chat")
         require_session_owner_if_exists(request, payload.session_id)
         if payload.incognito or not payload.use_long_term_memory:
             from backend.routers.chat import chat_service
@@ -70,7 +75,7 @@ async def get_session_history(session_id: str, limit: int = 20):
         raise
     except Exception as e:
         logger.error(f"获取会话历史错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取会话历史失败") from e
 
 
 @router.get("/users/{user_id}/sessions")
@@ -109,7 +114,7 @@ async def delete_session(session_id: str, request: Request):
         raise
     except Exception as e:
         logger.error(f"删除会话错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="删除会话失败") from e
 
 
 @router.get("/users/{user_id}/profile")

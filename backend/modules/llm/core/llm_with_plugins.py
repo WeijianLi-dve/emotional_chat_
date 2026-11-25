@@ -19,7 +19,7 @@ except ImportError:
     StrOutputParser = None
 
 from backend.modules.llm.harness import resolve_llm_settings, try_create_chat_openai
-from backend.database import DatabaseManager, create_tables, get_db
+from backend.database import ChatSession, DatabaseManager, create_tables, get_db
 from backend.models import ChatRequest, ChatResponse
 from backend.xinyu_prompt import get_system_prompt, build_full_prompt, validate_and_filter_input, XINYU_SYSTEM_PROMPT
 from backend.plugins.plugin_manager import PluginManager
@@ -156,8 +156,17 @@ class EmotionalChatEngineWithPlugins:
             try:
                 db_manager = DatabaseManager()
                 with db_manager as db:
-                    if not request.session_id:
+                    session = (
+                        db.db.query(ChatSession)
+                        .filter(ChatSession.session_id == session_id)
+                        .first()
+                    )
+                    if not session:
                         db.create_session(session_id, user_id)
+                    elif session.user_id != user_id:
+                        raise PermissionError(
+                            "session does not belong to this user"
+                        )
 
                     user_message = db.save_message(
                         session_id=session_id,

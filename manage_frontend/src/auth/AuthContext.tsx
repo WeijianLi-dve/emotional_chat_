@@ -32,11 +32,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const restore = async () => {
-      if (!getAccessToken()) {
-        setLoading(false);
-        return;
-      }
       try {
+        if (!getAccessToken()) {
+          await authApi.refresh();
+        }
         setUser(await authApi.me());
       } catch {
         clearTokens();

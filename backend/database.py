@@ -1432,6 +1432,13 @@ class DatabaseManager:
         metadata=None,
     ):
         """保存聊天消息"""
+        session = self.db.query(ChatSession).filter(
+            ChatSession.session_id == session_id
+        ).first()
+        if not session:
+            raise ValueError("session must exist before saving messages")
+        if session.user_id != user_id:
+            raise PermissionError("session does not belong to this user")
         message = ChatMessage(
             session_id=session_id,
             user_id=user_id,

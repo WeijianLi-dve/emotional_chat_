@@ -6,6 +6,8 @@ from typing import Any, Dict, Optional
 from fastapi import HTTPException, Request
 
 from backend.database import ChatSession, DatabaseManager
+from backend.auth.rate_limit_service import auth_rate_limit_service
+from config import Config
 
 
 USER_SCOPED_PATHS = (
@@ -49,6 +51,28 @@ def require_user_scope(request: Request, claimed_user_id: Optional[str]) -> str:
     if claimed_user_id and claimed_user_id != current_user_id:
         raise HTTPException(status_code=403, detail="无权访问其他用户的数据")
     return current_user_id
+
+
+def enforce_user_rate_limit(
+    request: Request,
+    *,
+    action: str,
+    max_attempts: Optional[int] = None,
+    window_seconds: int = 60,
+) -> str:
+    user_id = get_current_user_id(request)
+    key = f"{action}:{user_id}"
+    if auth_rate_limit_service.is_limited(
+        key,
+        max_attempts=max_attempts or Config.CHAT_RATE_LIMIT_PER_MINUTE,
+        window_seconds=window_seconds,
+    ):
+        raise HTTPException(status_code=429, detail="请求过于频繁，请稍后重试")
+    auth_rate_limit_service.record_failure(
+        key,
+        window_seconds=window_seconds,
+    )
+    return user_id
 
 
 def require_session_owner(request: Request, session_id: str) -> str:

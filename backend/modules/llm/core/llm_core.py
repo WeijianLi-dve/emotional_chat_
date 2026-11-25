@@ -23,7 +23,7 @@ except ImportError:
     print("提示: LangChain 模块未安装，将使用传统 HTTP 请求方式")
 
 # 数据库和模型
-from backend.database import DatabaseManager, create_tables
+from backend.database import ChatSession, DatabaseManager, create_tables
 from backend.models import ChatRequest, ChatResponse
 from backend.modules.llm.harness import resolve_llm_settings, try_create_chat_openai
 
@@ -51,14 +51,14 @@ class SimpleEmotionalChatEngine:
         self.api_key = _cfg.api_key
         self.api_base_url = _cfg.base_url
         self.model = _cfg.model
-        
+
         if not self.api_key:
             print("警告: API_KEY 未设置，将使用本地fallback模式")
             self.api_key = None
-        
+
         # 创建数据库表
         create_tables()
-        
+
         # 初始化向量数据库（长期记忆）
         if VECTOR_STORE_AVAILABLE:
             try:
@@ -70,7 +70,7 @@ class SimpleEmotionalChatEngine:
         else:
             self.vector_store = None
             print("⚠ 向量数据库未安装，仅使用MySQL短期记忆")
-        
+
         # 初始化 LangChain 组件（LCEL 表达式）- 如果可用
         if self.api_key and LANGCHAIN_AVAILABLE:
             try:
@@ -103,7 +103,7 @@ class SimpleEmotionalChatEngine:
         else:
             self.llm = None
             self.chain = None
-        
+
         # 情感关键词映射
         self.emotion_keywords = {
             "happy": ["开心", "高兴", "快乐", "兴奋", "满意", "幸福", "😊", "😄", "🎉"],
@@ -116,34 +116,34 @@ class SimpleEmotionalChatEngine:
             "lonely": ["孤独", "寂寞", "孤单", "😔", "😞", "💭"],
             "grateful": ["感谢", "感激", "谢谢", "🙏", "💝", "❤️"]
         }
-        
-    
+
+
     def analyze_emotion(self, message):
         """分析用户消息的情感"""
         message_lower = message.lower()
-        
+
         emotion_scores = {}
         for emotion, keywords in self.emotion_keywords.items():
             score = sum(1 for keyword in keywords if keyword in message_lower)
             if score > 0:
                 emotion_scores[emotion] = score
-        
+
         if emotion_scores:
             dominant_emotion = max(emotion_scores, key=emotion_scores.get)
             intensity = min(emotion_scores[dominant_emotion] * 2, 10)
         else:
             dominant_emotion = "neutral"
             intensity = 5
-        
+
         suggestions = self._get_emotion_suggestions(dominant_emotion)
-        
+
         return {
             "emotion": dominant_emotion,
             "intensity": intensity,
             "keywords": self.emotion_keywords.get(dominant_emotion, []),
             "suggestions": suggestions
         }
-    
+
     def _get_emotion_suggestions(self, emotion):
         """根据情感类型获取建议"""
         suggestions_map = {
@@ -199,14 +199,14 @@ class SimpleEmotionalChatEngine:
             ]
         }
         return suggestions_map.get(emotion, suggestions_map["neutral"])
-    
+
     def is_safe_input(self, text):
         """
         安全检查（使用完整的验证机制）
         Returns: (is_valid, filtered_response)
         """
         return validate_and_filter_input(text)
-    
+
     def get_openai_response(
         self,
         user_input,
@@ -219,12 +219,12 @@ class SimpleEmotionalChatEngine:
         is_safe, warning = self.is_safe_input(user_input)
         if not is_safe:
             return warning
-        
+
         # 如果没有API key，直接使用fallback
         if not self.api_key:
             emotion_data = self.analyze_emotion(user_input)
             return self._get_fallback_response(user_input, emotion_data)
-        
+
         # 构建历史对话（短期记忆 - MySQL）
         db_manager = DatabaseManager()
         with db_manager as db:
@@ -232,7 +232,7 @@ class SimpleEmotionalChatEngine:
             history_text = ""
             for msg in reversed(recent_messages[-5:]):  # 最近5条消息
                 history_text += "{}: {}\n".format('用户' if msg.role == 'user' else '心屿', msg.content)
-        
+
         # 从向量数据库检索相似对话（长期记忆）
         long_term_context = ""
         if self.vector_store and use_long_term_memory:
@@ -244,7 +244,7 @@ class SimpleEmotionalChatEngine:
                     session_id=None,  # 不限制会话，检索所有历史
                     n_results=3
                 )
-                
+
                 if similar_conversations and similar_conversations['documents']:
                     long_term_context = "\n相关历史对话参考：\n"
                     for doc in similar_conversations['documents'][0][:2]:  # 取前2个最相似的
@@ -252,7 +252,7 @@ class SimpleEmotionalChatEngine:
                     long_term_context += "\n"
             except Exception as e:
                 logger.warning("向量检索失败: %s", e)
-        
+
         # 优先使用 LCEL 链（如果可用）
         if self.chain:
             try:
@@ -266,10 +266,10 @@ class SimpleEmotionalChatEngine:
             except Exception as e:
                 logger.warning("LangChain调用失败 (%s): %s，尝试传统方式", self.model, e)
                 # 继续使用传统方式
-        
+
         # 使用传统 HTTP 请求方式（兼容模式）
         return self._call_api_traditional(user_input, history_text, long_term_context)
-    
+
     def _call_api_traditional(self, user_input, history_text, long_term_context=""):
         """传统HTTP请求方式调用API（兼容旧环境）"""
         # 使用完整的心屿Prompt构建提示词
@@ -278,14 +278,14 @@ class SimpleEmotionalChatEngine:
             history_text=history_text,
             long_term_memory=long_term_context
         )
-        
+
         # 调用API (支持Qwen和OpenAI)
         try:
             headers = {
                 "Authorization": "Bearer {}".format(self.api_key),
                 "Content-Type": "application/json"
             }
-            
+
             data = {
                 "model": self.model,
                 "messages": [
@@ -294,7 +294,7 @@ class SimpleEmotionalChatEngine:
                 "temperature": 0.7,
                 "max_tokens": 300  # 控制响应长度（3-4句话）
             }
-            
+
             api_url = "{}/chat/completions".format(self.api_base_url)
             response = requests.post(
                 api_url,
@@ -302,7 +302,7 @@ class SimpleEmotionalChatEngine:
                 json=data,
                 timeout=120
             )
-            
+
             if response.status_code == 200:
                 result = response.json()
                 return result["choices"][0]["message"]["content"].strip()
@@ -314,11 +314,11 @@ class SimpleEmotionalChatEngine:
                     response.text[:200],
                 )
                 return self._get_fallback_response(user_input)
-                
+
         except Exception as e:
             logger.warning("模型接口调用失败 (%s): %s", self.model, e)
             return self._get_fallback_response(user_input)
-    
+
     def _get_fallback_response(self, user_input, emotion_data=None):
         """提供备选回应当API调用失败时"""
         if emotion_data is None:
@@ -326,7 +326,7 @@ class SimpleEmotionalChatEngine:
             emotion_data = self.analyze_emotion(user_input)
         emotion = emotion_data.get("emotion", "neutral")
         suggestions = emotion_data.get("suggestions", [])
-        
+
         # 基于情感类型提供合适的回应（符合心屿Prompt：3-4句话，不使用表情符号）
         fallback_responses = {
             "happy": [
@@ -380,7 +380,7 @@ class SimpleEmotionalChatEngine:
                 "你现在的心情如何？想聊聊今天的事情吗？"
             ]
         }
-        
+
         # 根据情感选择回应，如果没有对应的情感则使用建议或默认回应
         if emotion in fallback_responses and fallback_responses[emotion]:
             import random
@@ -389,17 +389,17 @@ class SimpleEmotionalChatEngine:
             return suggestions[0]
         else:
             return "我在这里倾听你的心声。无论你想说什么，我都会认真倾听。你并不孤单。"
-    
+
     def chat(self, request):
         """处理聊天请求"""
         session_id = request.session_id or str(uuid.uuid4())
         user_id = request.user_id or "anonymous"
-        
+
         logger.debug("Chat请求: message_length=%s", len(request.message))
-        
+
         # 分析情感
         emotion_data = self.analyze_emotion(request.message)
-        
+
         # 保存用户消息到数据库
         user_message = None
         should_persist = not request.incognito
@@ -407,8 +407,18 @@ class SimpleEmotionalChatEngine:
             db_manager = DatabaseManager()
             with db_manager as db:
                 # 如果是新会话，创建会话记录
-                if should_persist and not request.session_id:
-                    db.create_session(session_id, user_id)
+                if should_persist:
+                    session = (
+                        db.db.query(ChatSession)
+                        .filter(ChatSession.session_id == session_id)
+                        .first()
+                    )
+                    if not session:
+                        db.create_session(session_id, user_id)
+                    elif session.user_id != user_id:
+                        raise PermissionError(
+                            "session does not belong to this user"
+                        )
 
                 if should_persist:
                     user_message = db.save_message(
@@ -432,7 +442,7 @@ class SimpleEmotionalChatEngine:
                     )
         except Exception as e:
             logger.error("数据库操作失败: %s", e, exc_info=True)
-        
+
         # 生成回应
         response_text = self.get_openai_response(
             request.message,
@@ -440,7 +450,7 @@ class SimpleEmotionalChatEngine:
             session_id,
             use_long_term_memory=bool(request.use_long_term_memory),
         )
-        
+
         # 保存助手消息到数据库
         if should_persist:
             db_manager = DatabaseManager()
@@ -452,7 +462,7 @@ class SimpleEmotionalChatEngine:
                     content=response_text,
                     emotion=emotion_data.get("emotion", "neutral")
                 )
-        
+
         # 保存对话到向量数据库（长期记忆）
         if self.vector_store and should_persist and request.use_long_term_memory:
             try:
@@ -465,29 +475,29 @@ class SimpleEmotionalChatEngine:
                 )
             except Exception as e:
                 logger.warning("保存到向量数据库失败: %s", e)
-        
+
         return ChatResponse(
             response=response_text,
             session_id=session_id,
             emotion=emotion_data["emotion"],
             suggestions=emotion_data["suggestions"][:3]
         )
-    
+
     def get_session_summary(self, session_id):
         """获取会话摘要"""
         db_manager = DatabaseManager()
         with db_manager as db:
             messages = db.get_session_messages(session_id)
-            
+
             if not messages:
                 return {"error": "会话不存在"}
-            
+
             # 统计情感分布
             emotion_counts = {}
             for msg in messages:
                 if msg.emotion:
                     emotion_counts[msg.emotion] = emotion_counts.get(msg.emotion, 0) + 1
-            
+
             return {
                 "session_id": session_id,
                 "message_count": len(messages),
@@ -495,20 +505,20 @@ class SimpleEmotionalChatEngine:
                 "created_at": messages[-1].created_at.isoformat() if messages else None,
                 "updated_at": messages[0].created_at.isoformat() if messages else None
             }
-    
+
     def get_user_emotion_trends(self, user_id):
         """获取用户情感趋势"""
         db_manager = DatabaseManager()
         with db_manager as db:
             emotion_history = db.get_user_emotion_history(user_id, limit=100)
-            
+
             if not emotion_history:
                 return {"error": "没有情感数据"}
-            
+
             # 分析情感趋势
             emotions = [e.emotion for e in emotion_history]
             intensities = [e.intensity for e in emotion_history]
-            
+
             return {
                 "user_id": user_id,
                 "total_records": len(emotion_history),

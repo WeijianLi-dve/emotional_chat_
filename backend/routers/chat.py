@@ -25,6 +25,7 @@ from backend.auth.access import (
     require_session_owner_if_exists,
     require_session_owner,
     require_user_scope,
+    enforce_user_rate_limit,
 )
 import json
 from pathlib import Path
@@ -317,6 +318,7 @@ async def chat(payload: ChatRequest, http_request: Request):
     """
     try:
         payload.user_id = require_user_scope(http_request, payload.user_id)
+        enforce_user_rate_limit(http_request, action="chat")
         require_session_owner_if_exists(http_request, payload.session_id)
         response = await chat_service.chat(payload, use_memory_system=True)
         return response
@@ -334,6 +336,7 @@ async def chat_simple(payload: ChatRequest, http_request: Request):
     """
     try:
         payload.user_id = require_user_scope(http_request, payload.user_id)
+        enforce_user_rate_limit(http_request, action="chat-simple")
         require_session_owner_if_exists(http_request, payload.session_id)
         response = await chat_service.chat(payload, use_memory_system=False)
         return response
@@ -659,6 +662,7 @@ async def chat_with_attachments(
     """带附件的聊天接口（支持文件上传）"""
     try:
         user_id = require_user_scope(request, user_id)
+        enforce_user_rate_limit(request, action="chat-attachments")
         require_session_owner_if_exists(request, session_id)
         file_contents = await _prepare_attachment_contents(
             files,
@@ -731,6 +735,7 @@ async def chat_stream(
     """
     # ---- 1. 处理附件（同步阶段） ----
     user_id = require_user_scope(request, user_id)
+    enforce_user_rate_limit(request, action="chat-stream")
     require_session_owner_if_exists(request, session_id)
     file_contents = await _prepare_attachment_contents(
         files,

@@ -12,3 +12,4 @@ os.environ["USE_SQLITE"] = "1"
 os.environ["SQLITE_PATH"] = str(_test_root / "test.db")
 os.environ["USE_SQLITE_FALLBACK"] = "0"
 os.environ.pop("DATABASE_URL", None)
+os.environ.pop("DEBUG", None)

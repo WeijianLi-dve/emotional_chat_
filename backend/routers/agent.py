@@ -10,6 +10,7 @@ from typing import Optional
 
 from backend.services.agent_service import AgentService, get_agent_service
 from backend.auth.access import (
+    enforce_user_rate_limit,
     require_session_owner_if_exists,
     require_user_scope,
 )
@@ -47,6 +48,7 @@ async def agent_chat(
     """
     try:
         user_id = require_user_scope(request, payload.user_id)
+        enforce_user_rate_limit(request, action="agent-chat")
         require_session_owner_if_exists(request, payload.conversation_id)
         result = await agent_service.process_message(
             user_id=user_id,
@@ -63,7 +65,7 @@ async def agent_chat(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Agent服务暂时不可用") from e
 
 
 @router.get("/status")
@@ -85,7 +87,7 @@ async def get_agent_status(
         }
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Agent服务暂时不可用") from e
 
 
 @router.get("/history/{user_id}")
@@ -109,7 +111,7 @@ async def get_execution_history(
         }
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Agent服务暂时不可用") from e
 
 
 @router.get("/memory/{user_id}")
@@ -132,7 +134,7 @@ async def get_memory_summary(
         }
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Agent服务暂时不可用") from e
 
 
 @router.get("/tools")
@@ -154,7 +156,7 @@ async def get_available_tools(
         }
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Agent服务暂时不可用") from e
 
 
 @router.post("/followup")
@@ -186,7 +188,7 @@ async def plan_followup(
             }
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Agent服务暂时不可用") from e
 
 
 @router.get("/health")

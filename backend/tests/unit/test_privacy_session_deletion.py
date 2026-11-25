@@ -124,3 +124,25 @@ def test_session_deletion_removes_derived_rows_and_attachment(
                 .count()
                 == 0
             )
+
+
+def test_save_message_rejects_cross_user_session_write():
+    create_tables()
+    owner_id = f"owner-{uuid4().hex}"
+    other_id = f"other-{uuid4().hex}"
+    session_id = f"session-{uuid4().hex}"
+    with DatabaseManager() as db:
+        db.db.add(ChatSession(session_id=session_id, user_id=owner_id))
+        db.db.commit()
+
+        try:
+            db.save_message(
+                session_id=session_id,
+                user_id=other_id,
+                role="user",
+                content="cross-user write",
+            )
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("cross-user write should be rejected")

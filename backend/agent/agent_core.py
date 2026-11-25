@@ -191,7 +191,7 @@ class AgentCore:
             followup = await self.reflector.plan_followup(user_id, planning_context)
             if followup:
                 # 这里可以调用定时任务服务设置回访
-                print(f"[回访计划] {followup['message']} at {followup['schedule_time']}")
+                pass
             
             # ===== 阶段7: 记录历史 =====
             execution_record = {

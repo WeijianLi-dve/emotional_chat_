@@ -156,6 +156,9 @@ class Config:
         else os.getenv("ENVIRONMENT", "development").strip().lower()
         in {"production", "prod"}
     )
+    APP_LOCK_UNLOCK_MINUTES = int(
+        os.getenv("APP_LOCK_UNLOCK_MINUTES", "15")
+    )
     AUTH_EXPOSE_RESET_TOKEN = os.getenv(
         "AUTH_EXPOSE_RESET_TOKEN", "0"
     ).lower() in ("1", "true", "yes")
@@ -168,6 +171,9 @@ class Config:
     MFA_ISSUER = os.getenv("MFA_ISSUER", "心屿").strip()
     LOGIN_RATE_LIMIT_ATTEMPTS = int(os.getenv("LOGIN_RATE_LIMIT_ATTEMPTS", "5"))
     LOGIN_RATE_LIMIT_WINDOW_SEC = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SEC", "900"))
+    CHAT_RATE_LIMIT_PER_MINUTE = int(
+        os.getenv("CHAT_RATE_LIMIT_PER_MINUTE", "20")
+    )
     STRUCTURED_LOGS = os.getenv("STRUCTURED_LOGS", "0").lower() in (
         "1",
         "true",

@@ -1,5 +1,6 @@
 """User-facing privacy, consent, export, and account deletion APIs."""
 
+import asyncio
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Request
@@ -73,7 +74,11 @@ async def delete_current_account(payload: AccountDeleteRequest, request: Request
     if payload.confirm_username.strip().lower() != user["username"].lower():
         raise HTTPException(status_code=422, detail="确认用户名不匹配")
     try:
-        result = privacy_service.delete_account(user["user_id"], payload.password)
+        result = await asyncio.to_thread(
+            privacy_service.delete_account,
+            user["user_id"],
+            payload.password,
+        )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
     except LookupError as exc:
@@ -87,7 +92,9 @@ async def delete_current_account(payload: AccountDeleteRequest, request: Request
 @router.post("/attachments/cleanup")
 async def cleanup_expired_attachments(request: Request):
     require_roles(request, "admin", "super_admin")
-    deleted_count = privacy_service.cleanup_expired_attachments()
+    deleted_count = await asyncio.to_thread(
+        privacy_service.cleanup_expired_attachments
+    )
     return {
         "message": "过期附件清理完成。",
         "deleted_count": deleted_count,

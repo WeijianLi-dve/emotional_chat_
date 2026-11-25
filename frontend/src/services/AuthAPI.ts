@@ -37,10 +37,21 @@ class AuthAPI {
   }
 
   static async me() {
-    const response = await axios.get(`${API_BASE_URL}/auth/me`, {
-      headers: authHeaders(),
-    });
-    return response.data;
+    try {
+      const response = await axios.get(`${API_BASE_URL}/auth/me`, {
+        headers: authHeaders(),
+        withCredentials: true,
+      });
+      return response.data;
+    } catch (error) {
+      if (error.response?.status !== 401) throw error;
+      await AuthAPI.refresh();
+      const response = await axios.get(`${API_BASE_URL}/auth/me`, {
+        headers: authHeaders(),
+        withCredentials: true,
+      });
+      return response.data;
+    }
   }
 
   static async refresh() {

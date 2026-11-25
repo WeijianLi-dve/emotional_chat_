@@ -105,3 +105,34 @@ def decode_access_token(token: str) -> Dict[str, Any]:
         issuer=Config.JWT_ISSUER,
         audience=Config.JWT_AUDIENCE,
     )
+
+
+def create_app_lock_token(*, user_id: str) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": user_id,
+        "type": "app_lock",
+        "iat": int(now.timestamp()),
+        "exp": int(
+            (
+                now
+                + timedelta(minutes=max(1, Config.APP_LOCK_UNLOCK_MINUTES))
+            ).timestamp()
+        ),
+        "iss": Config.JWT_ISSUER,
+        "aud": Config.JWT_AUDIENCE,
+    }
+    return jwt.encode(payload, _jwt_secret(), algorithm=Config.JWT_ALGORITHM)
+
+
+def decode_app_lock_token(token: str) -> Dict[str, Any]:
+    payload = jwt.decode(
+        token,
+        _jwt_secret(),
+        algorithms=[Config.JWT_ALGORITHM],
+        issuer=Config.JWT_ISSUER,
+        audience=Config.JWT_AUDIENCE,
+    )
+    if payload.get("type") != "app_lock":
+        raise jwt.InvalidTokenError("wrong token type")
+    return payload

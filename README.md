@@ -546,16 +546,20 @@ SERPER_API_KEY=your_serper_api_key
 
 ### 配置 JWT 用户认证
 
-除登录、注册、健康检查和 API 文档外，所有业务接口均需要 Bearer Token。
-`config.env` 中必须配置一个随机 JWT 密钥：
+除登录、注册、健康检查和 API 文档外，所有业务接口均需要短时 Bearer Token。
+刷新令牌通过 HttpOnly Cookie 保存，前端不再把 Refresh Token 写入 `localStorage`。
+`config.env` 中必须配置随机 JWT 和数据加密密钥：
 
 ```dotenv
-JWT_SECRET_KEY=replace_with_a_long_random_secret
+JWT_SECRET_KEY=<至少 32 位随机值>
+DATA_ENCRYPTION_KEY=<至少 32 位随机值>
 JWT_ALGORITHM=HS256
-JWT_ACCESS_TOKEN_EXPIRE_MINUTES=1440
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=15
 JWT_ISSUER=xinyu-emotional-chat
 JWT_AUDIENCE=xinyu-web
 ```
+
+生产环境必须通过 HTTPS 部署，并把 `AUTH_COOKIE_SECURE` 设为 `1`。
 
 生成随机密钥：
 
@@ -676,11 +680,11 @@ python scripts/run_quality_gate.py \
 
 ```bash
 Copy-Item config.env.example config.env  # Windows
-docker compose up -d --build
+docker compose --env-file config.env up -d --build
 docker compose ps
 ```
 
-Compose 文件不会构建 React 开发服务器；生产环境前端应先执行 `npm run build`，再交由静态服务器或 Nginx 托管。部署前请修改示例密码、限制 CORS、配置 HTTPS，并按机器资源选择是否启用监控与日志组件。完整说明见 [生产部署指南](docs/生产部署指南.md)。
+Compose 文件不会构建 React 开发服务器；生产环境前端应先执行 `npm run build`，再交由静态服务器或 Nginx 托管。`config.env` 必须包含非示例值的 `MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`JWT_SECRET_KEY`、`DATA_ENCRYPTION_KEY`、`GRAFANA_ADMIN_PASSWORD` 和可用的 `LLM_API_KEY`。生产环境必须置于 HTTPS 反向代理后，并设置 `AUTH_COOKIE_SECURE=1`。完整说明见 [生产部署指南](docs/生产部署指南.md)。
 
 ## 架构
 

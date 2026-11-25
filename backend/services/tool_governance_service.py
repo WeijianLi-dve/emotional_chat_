@@ -7,7 +7,6 @@ import json
 import re
 import time
 import uuid
-from collections import defaultdict, deque
 from typing import Any, Dict
 from urllib.parse import urlparse
 
@@ -29,7 +28,6 @@ class ToolGovernanceService:
         self.window_seconds = 60
         self.max_calls_per_window = 20
         self.cache_ttl_seconds = 600
-        self.calls = defaultdict(deque)
         self.cache: Dict[str, tuple[float, Dict[str, Any]]] = {}
 
     def execute(

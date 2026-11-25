@@ -71,6 +71,12 @@ async function mockBackend(
         },
       });
     }
+    if (path === '/auth/refresh' && method === 'POST') {
+      return route.fulfill({
+        status: 401,
+        json: { detail: '刷新令牌无效或已过期' },
+      });
+    }
     if (path === '/auth/me') return route.fulfill({ json: user });
     if (path === '/auth/sso/providers') return route.fulfill({ json: { providers: [] } });
     if (path === '/auth/mfa/status') return route.fulfill({ json: { enabled: false } });

@@ -260,7 +260,6 @@ class Reflector:
         
         if followup:
             # 这里应该调用消息推送服务
-            print(f"[主动回访] 用户{user_id}: {followup['message']}")
             return followup
         
         return None

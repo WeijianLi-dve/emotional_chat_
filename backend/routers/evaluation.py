@@ -98,7 +98,7 @@ async def evaluate_response(payload: EvaluationRequest, request: Request):
         raise
     except Exception as e:
         logger.error(f"评估接口错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="评估服务暂时不可用") from e
 
 
 @router.post("/batch")
@@ -186,7 +186,7 @@ async def batch_evaluate(payload: BatchEvaluationRequest, request: Request):
         raise
     except Exception as e:
         logger.error(f"批量评估错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="批量评估服务暂时不可用") from e
 
 
 @router.post("/compare-prompts")
@@ -204,7 +204,7 @@ async def compare_prompts(request: ComparePromptsRequest):
         
     except Exception as e:
         logger.error(f"Prompt对比错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Prompt 对比服务暂时不可用") from e
 
 
 @router.get("/list", response_model=EvaluationListResponse)
@@ -248,7 +248,7 @@ async def get_evaluations(request: Request, session_id: str = None, limit: int =
             
     except Exception as e:
         logger.error(f"获取评估列表错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取评估列表失败") from e
 
 
 @router.get("/statistics", response_model=EvaluationStatistics)
@@ -273,7 +273,7 @@ async def get_evaluation_statistics(
             
     except Exception as e:
         logger.error(f"获取评估统计错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取评估统计失败") from e
 
 
 @router.get("/{evaluation_id}")
@@ -327,7 +327,7 @@ async def get_evaluation_detail(evaluation_id: int, request: Request):
         raise
     except Exception as e:
         logger.error(f"获取评估详情错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取评估详情失败") from e
 
 
 @router.post("/{evaluation_id}/human-verify")
@@ -377,7 +377,7 @@ async def human_verify_evaluation(
         raise
     except Exception as e:
         logger.error(f"人工验证错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="人工验证失败") from e
 
 
 @router.get("/report/generate")
@@ -420,5 +420,5 @@ async def generate_evaluation_report(
         raise
     except Exception as e:
         logger.error(f"生成评估报告错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="生成评估报告失败") from e
 
