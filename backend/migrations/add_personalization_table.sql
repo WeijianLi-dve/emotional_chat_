@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS user_personalizations (
     
     -- 角色层：AI身份与人格
     role VARCHAR(100) DEFAULT '温暖倾听者' COMMENT '角色类型',
-    role_name VARCHAR(100) DEFAULT '心语' COMMENT '角色名称',
+    role_name VARCHAR(100) DEFAULT '心屿' COMMENT '角色名称',
     role_background TEXT COMMENT '角色背景故事',
     personality VARCHAR(100) DEFAULT '温暖耐心' COMMENT '性格特征',
     core_principles TEXT COMMENT '核心原则(JSON数组)',
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS user_personalizations (
 
 -- 插入默认配置示例（可选）
 -- INSERT INTO user_personalizations (user_id, role, role_name) 
--- VALUES ('demo_user', '温暖倾听者', '心语');
+-- VALUES ('demo_user', '温暖倾听者', '心屿');
 
 -- 查询验证
 SELECT COUNT(*) as table_exists 

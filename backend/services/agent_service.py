@@ -8,6 +8,8 @@ from typing import Dict, Any, Optional
 from datetime import datetime
 
 from backend.agent import AgentCore, get_agent_core
+from backend.database import DatabaseManager
+from backend.services.crisis_safety_service import CrisisSafetyService
 
 
 class AgentService:
@@ -24,7 +26,15 @@ class AgentService:
         Args:
             agent_core: Agent核心实例（可选）
         """
-        self.agent_core = agent_core or get_agent_core()
+        if agent_core is not None:
+            self.agent_core = agent_core
+        else:
+            from backend.runtime.llm_adapter import OpenAICompatibleRuntimeLLM
+
+            self.agent_core = get_agent_core()
+            if not getattr(self.agent_core, "llm", None):
+                self.agent_core.llm = OpenAICompatibleRuntimeLLM()
+        self.safety_service = CrisisSafetyService()
     
     async def process_message(
         self,
@@ -44,6 +54,44 @@ class AgentService:
             处理结果
         """
         try:
+            recent_user_messages = []
+            if conversation_id:
+                with DatabaseManager() as db:
+                    recent_user_messages = [
+                        message.content
+                        for message in db.get_session_messages(
+                            conversation_id,
+                            limit=10,
+                        )
+                        if message.role == "user"
+                    ][-5:]
+            assessment = self.safety_service.assess(
+                message,
+                recent_user_messages=recent_user_messages,
+            )
+            if assessment.requires_intervention:
+                response_text = self.safety_service.build_response(assessment)
+                try:
+                    self.safety_service.record_event(
+                        user_id=user_id,
+                        session_id=conversation_id or "",
+                        assessment=assessment,
+                    )
+                except Exception:
+                    pass
+                return {
+                    "success": True,
+                    "mode": "safety",
+                    "data": {
+                        "response": response_text,
+                        "emotion": "sad",
+                        "emotion_intensity": 9.0,
+                        "conversation_id": conversation_id,
+                        "crisis": assessment.public_dict(),
+                        "actions": [],
+                    },
+                }
+
             # 使用Agent Core处理
             result = await self.agent_core.process(
                 user_input=message,

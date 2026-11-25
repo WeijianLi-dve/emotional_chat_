@@ -769,28 +769,13 @@ class ToolCaller:
         start_date: Optional[str] = None,
         end_date: Optional[str] = None
     ) -> Dict[str, Any]:
-        """查看日历事件"""
-        # 简化实现：返回模拟数据
-        # 实际应该对接用户日历API
-        
+        """Report that a real calendar provider has not been configured."""
         return {
             "user_id": user_id,
-            "events": [
-                {
-                    "title": "重要会议",
-                    "date": "2025-10-16",
-                    "time": "14:00",
-                    "type": "work"
-                },
-                {
-                    "title": "健身",
-                    "date": "2025-10-17",
-                    "time": "18:00",
-                    "type": "personal"
-                }
-            ],
-            "count": 2,
-            "message": "查询到2个即将到来的事件"
+            "events": [],
+            "count": 0,
+            "status": "unavailable",
+            "message": "尚未配置真实日历服务，未返回任何模拟日程。",
         }
 
 

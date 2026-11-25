@@ -518,9 +518,9 @@ mcp_response = await agent.process_with_mcp(
 response = mcp_response.content
 ```
 
-### 3.8 MCP为"心语"带来的价值
+### 3.8 MCP为"心屿"带来的价值
 
-MCP协议的引入为"心语"Agent系统带来了：
+MCP协议的引入为"心屿"Agent系统带来了：
 
 - 标准化的模块间通信
 - 完整的上下文传递
@@ -772,7 +772,7 @@ async def proactive_sleep_intervention(user_id: str):
 
 ### 4.6 效果对比
 
-| 对比项 | 传统机器人 | Agent化"心语" |
+| 对比项 | 传统机器人 | Agent化"心屿" |
 |--------|-----------|---------------|
 | 响应方式 | 回复安慰语句 → 交互结束 | 启动服务闭环 → 建立长期支持关系 |
 | 主动性 | 被动等待输入 | 主动回访、提醒 |

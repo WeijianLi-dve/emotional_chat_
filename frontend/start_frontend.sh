@@ -6,7 +6,8 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
 # 设置默认环境变量（如果未设置）
-export REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000}
+export VITE_API_URL=${VITE_API_URL:-${REACT_APP_API_URL:-http://localhost:8000}}
+export REACT_APP_API_URL=${REACT_APP_API_URL:-$VITE_API_URL}
 export PORT=${PORT:-3000}
 export HOST=${HOST:-0.0.0.0}
 
@@ -14,7 +15,7 @@ export HOST=${HOST:-0.0.0.0}
 echo "=========================================="
 echo "前端服务启动配置"
 echo "=========================================="
-echo "API地址: $REACT_APP_API_URL"
+echo "API地址: $VITE_API_URL"
 echo "端口: $PORT"
 echo "主机: $HOST"
 echo "工作目录: $SCRIPT_DIR"

@@ -224,7 +224,12 @@ class EnhancedInputProcessor:
             result["warnings"].append("检测到高风险内容")
             result["metadata"]["risk_keywords"] = risk_keywords
             result["metadata"]["requires_crisis_intervention"] = True
-            logger.warning(f"⚠️ 高风险输入 [user={user_id}]: {cleaned[:50]}... | 关键词: {risk_keywords}")
+            logger.warning(
+                "⚠️ 高风险输入 [user=%s]: length=%s risk=high keyword_count=%s",
+                user_id,
+                len(cleaned),
+                len(risk_keywords),
+            )
         
         # === 第10步：敏感词过滤 ===
         filtered_text, filtered_words = self._filter_sensitive_words(cleaned)

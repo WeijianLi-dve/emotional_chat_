@@ -1,5 +1,5 @@
 # 多阶段构建
-FROM python:3.9-slim as builder
+FROM python:3.11-slim AS builder
 
 # 构建参数：APT镜像源（可选：aliyun, tsinghua, ustc, 或留空使用官方源）
 ARG APT_MIRROR=aliyun
@@ -64,7 +64,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --user -r requirements.txt
 
 # 生产阶段
-FROM python:3.9-slim
+FROM python:3.11-slim
 
 # 设置环境变量
 ENV PYTHONPATH=/app
@@ -72,7 +72,7 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
 # 创建非root用户
-RUN groupadd -r appuser && useradd -r -g appuser appuserDocker 在挂载不存在的路径时，会自动创建目录而不是文件
+RUN groupadd -r appuser && useradd -r -g appuser -m -d /home/appuser appuser
 
 # 设置工作目录
 WORKDIR /app
@@ -98,7 +98,7 @@ EXPOSE 8000
 
 # 健康检查
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10)" || exit 1
 
 # 启动命令
 CMD ["python", "run_backend.py"]

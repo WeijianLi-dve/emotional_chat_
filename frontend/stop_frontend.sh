@@ -20,7 +20,7 @@ if [ -f "frontend.pid" ]; then
 else
     # 如果没有 PID 文件，尝试通过进程名查找
     echo "未找到 PID 文件，尝试通过进程名查找..."
-    PIDS=$(pgrep -f "react-scripts start")
+    PIDS=$(pgrep -f "vite")
     if [ -n "$PIDS" ]; then
         echo "找到前端进程: $PIDS"
         for PID in $PIDS; do

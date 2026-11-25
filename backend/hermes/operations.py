@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shlex
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
 from backend.hermes.paths import get_workspace_root, resolve_workspace_path
 from backend.hermes.settings import HermesSettings
+from backend.utils.url_safety import UnsafeURLError, validate_public_url
 
 
 def _domain_allowed(url: str, settings: HermesSettings) -> bool:
@@ -28,32 +31,66 @@ def web_fetch_text(url: str, settings: HermesSettings) -> Dict[str, Any]:
         return {"ok": False, "error": "HERMES_WEB_FETCH_ENABLED 未开启"}
     if not url.startswith(("http://", "https://")):
         return {"ok": False, "error": "仅支持 http(s) URL"}
-    if not _domain_allowed(url, settings):
-        return {"ok": False, "error": "域名不在 HERMES_WEB_ALLOWLIST 中"}
+    current_url = url
     try:
-        r = requests.get(
-            url,
-            timeout=25,
-            headers={"User-Agent": "emotional-chat-hermes/1.0"},
-        )
-        r.raise_for_status()
-        body = r.content[: settings.web_max_bytes]
-        ctype = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
-        if ctype in ("application/json",) or url.endswith(".json"):
-            try:
-                text = json.dumps(json.loads(body.decode("utf-8", errors="replace")), ensure_ascii=False)[:80000]
-            except Exception:
-                text = body.decode("utf-8", errors="replace")[:80000]
+        response = None
+        for _ in range(4):
+            validate_public_url(current_url)
+            if not _domain_allowed(current_url, settings):
+                return {
+                    "ok": False,
+                    "error": "域名不在 HERMES_WEB_ALLOWLIST 中",
+                }
+            response = requests.get(
+                current_url,
+                timeout=(5, 20),
+                headers={"User-Agent": "emotional-chat-hermes/1.0"},
+                allow_redirects=False,
+                stream=True,
+            )
+            if response.status_code not in {301, 302, 303, 307, 308}:
+                break
+            location = response.headers.get("location")
+            response.close()
+            if not location:
+                return {"ok": False, "error": "重定向缺少目标地址"}
+            current_url = urljoin(current_url, location)
         else:
-            text = body.decode("utf-8", errors="replace")[:80000]
+            return {"ok": False, "error": "重定向次数过多"}
+
+        if response is None:
+            return {"ok": False, "error": "网页请求失败"}
+        response.raise_for_status()
+        ctype = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if ctype and not (
+            ctype.startswith("text/")
+            or ctype in {
+                "application/json",
+                "application/xml",
+                "application/xhtml+xml",
+            }
+        ):
+            response.close()
+            return {"ok": False, "error": "网页内容类型不受支持"}
+
+        body = bytearray()
+        for chunk in response.iter_content(chunk_size=16384):
+            body.extend(chunk)
+            if len(body) > settings.web_max_bytes:
+                response.close()
+                return {"ok": False, "error": "网页内容超过大小限制"}
+        response.close()
+        text = bytes(body).decode("utf-8", errors="replace")[:80000]
         return {
             "ok": True,
-            "url": url,
-            "status": r.status_code,
+            "url": current_url,
+            "status": response.status_code,
             "content_type": ctype,
             "text_preview": text,
-            "truncated": len(r.content) > len(body),
+            "truncated": len(text) >= 80000,
         }
+    except UnsafeURLError as exc:
+        return {"ok": False, "error": str(exc)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -238,15 +275,38 @@ def run_shell_in_workspace(
     """
     if not settings.shell_enabled:
         return {"ok": False, "error": "HERMES_SHELL_ENABLED 未开启"}
+    if not settings.shell_allowed_commands:
+        return {
+            "ok": False,
+            "error": "HERMES_SHELL_ALLOWED_COMMANDS 未配置，Shell 已禁用",
+        }
     cmd = (command or "").strip()
     if not cmd or len(cmd) > 4000:
         return {"ok": False, "error": "命令为空或过长"}
     if _SHELL_DENY.search(cmd):
         return {"ok": False, "error": "命令包含被禁止的模式（管道、多语句、powershell 等）"}
+    try:
+        command_parts = shlex.split(cmd, posix=os.name != "nt")
+    except ValueError as exc:
+        return {"ok": False, "error": f"命令格式无效: {exc}"}
+    if (
+        not command_parts
+        or os.path.basename(command_parts[0]).lower()
+        not in set(settings.shell_allowed_commands)
+    ):
+        return {
+            "ok": False,
+            "error": "命令不在 HERMES_SHELL_ALLOWED_COMMANDS 白名单中",
+        }
     root = get_workspace_root(workspace_root)
     try:
+        command_args = (
+            ["cmd.exe", "/c", cmd]
+            if os.name == "nt"
+            else command_parts
+        )
         proc = subprocess.run(
-            ["cmd.exe", "/c", cmd],
+            command_args,
             cwd=str(root),
             capture_output=True,
             text=True,

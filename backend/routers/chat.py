@@ -3,12 +3,29 @@
 聊天相关路由
 """
 
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
-from fastapi.responses import StreamingResponse
-from typing import List, Optional
-from backend.models import ChatRequest, ChatResponse
+from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form, Query
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from typing import Dict, List, Optional
+from backend.models import (
+    ChatRequest,
+    ChatResponse,
+    MessageEmotionCorrectionRequest,
+    RenameSessionRequest,
+    SessionBranchRequest,
+    SessionMetadataUpdateRequest,
+)
 from backend.services.chat_service import ChatService
+from backend.services.lazy_proxy import LazyServiceProxy
+from backend.services.privacy_service import privacy_service
+from backend.services.attachment_parser import attachment_parser
+from backend.services.conversation_summary_service import conversation_summary_service
 from backend.logging_config import get_logger
+from config import Config
+from backend.auth.access import (
+    require_session_owner_if_exists,
+    require_session_owner,
+    require_user_scope,
+)
 import json
 from pathlib import Path
 import uuid
@@ -19,6 +36,9 @@ import requests
 from bs4 import BeautifulSoup
 import asyncio
 from datetime import datetime
+from urllib.parse import urljoin
+from urllib.parse import quote
+from backend.utils.url_safety import UnsafeURLError, validate_public_url
 
 # 添加项目根目录到Python路径
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -27,19 +47,159 @@ sys.path.insert(0, project_root)
 router = APIRouter(prefix="/chat", tags=["聊天"])
 logger = get_logger(__name__)
 
-# 初始化服务
-chat_service = ChatService()
+# Keep route imports lightweight. Heavy model, RAG and Chroma initialization
+# happens on the first actual chat request, not during module import.
+chat_service = LazyServiceProxy(ChatService)
+
+# 聊天路由包含四种入口：
+# - /stream：前端主链路，multipart + SSE。
+# - /：非流式兼容接口。
+# - /simple：关闭记忆的对比接口。
+# - /sessions/*：会话读取、重命名、摘要和删除。
+# 文件先写 uploads，数据库只保存元数据；会话操作必须验证当前用户归属。
 
 # 文件存储配置
 UPLOAD_DIR = Path(project_root) / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 # 支持的文件类型
-ALLOWED_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.pdf', '.txt', '.doc', '.docx'}
+ALLOWED_EXTENSIONS = {
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".webp",
+    ".pdf",
+    ".txt",
+    ".md",
+    ".csv",
+    ".docx",
+}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+MAX_ATTACHMENT_FILES = 5
+MAX_ATTACHMENTS_TOTAL_SIZE = 20 * 1024 * 1024
 
 def is_allowed_file(filename):
     return Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
+
+
+def _safe_json_list(value: Optional[str]) -> List[str]:
+    try:
+        parsed = json.loads(value or "[]")
+    except (TypeError, json.JSONDecodeError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+    return [str(item)[:100] for item in parsed[:50] if str(item).strip()]
+
+
+async def _prepare_attachment_contents(
+    files: List[UploadFile],
+    *,
+    user_id: str,
+    session_id: Optional[str],
+) -> List[Dict[str, str]]:
+    """Persist, register, and parse a bounded attachment batch."""
+    if not files:
+        return []
+    if len(files) > MAX_ATTACHMENT_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"单次最多上传 {MAX_ATTACHMENT_FILES} 个附件",
+        )
+
+    file_contents: List[Dict[str, str]] = []
+    stored_file_ids: List[str] = []
+    total_size = 0
+    try:
+        for file in files:
+            filename = file.filename or "未命名附件"
+            if not is_allowed_file(filename):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"不支持的文件类型: {filename}",
+                )
+            file_id = str(uuid.uuid4())
+            file_path = UPLOAD_DIR / f"{file_id}{Path(filename).suffix}"
+            file_content = await file.read(MAX_FILE_SIZE + 1)
+            if len(file_content) > MAX_FILE_SIZE:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"文件过大: {filename}",
+                )
+            suffix = Path(filename).suffix.lower()
+            if suffix == ".pdf" and not file_content.startswith(b"%PDF-"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"文件内容不是有效的 PDF: {filename}",
+                )
+            if suffix == ".docx" and not file_content.startswith(b"PK\x03\x04"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"文件内容不是有效的 DOCX: {filename}",
+                )
+            total_size += len(file_content)
+            if total_size > MAX_ATTACHMENTS_TOTAL_SIZE:
+                raise HTTPException(
+                    status_code=413,
+                    detail="单次附件总大小不能超过 20 MB",
+                )
+            await asyncio.to_thread(file_path.write_bytes, file_content)
+            try:
+                await asyncio.to_thread(
+                    privacy_service.register_attachment,
+                    user_id=user_id,
+                    session_id=session_id,
+                    file_id=file_id,
+                    original_name=filename,
+                    stored_path=file_path,
+                    mime_type=file.content_type,
+                    size_bytes=len(file_content),
+                )
+            except Exception as exc:
+                file_path.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=503,
+                    detail="附件保存失败，请稍后重试",
+                ) from exc
+            stored_file_ids.append(file_id)
+
+            try:
+                parsed = await asyncio.to_thread(
+                    attachment_parser.extract,
+                    file_path,
+                    file.content_type,
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"附件解析失败: {filename}",
+                ) from exc
+            content = parsed["content"]
+            if parsed["warning"]:
+                content = (
+                    f"{content}\n[附件解析提示: {parsed['warning']}]"
+                ).strip()
+            file_contents.append(
+                {
+                    "filename": filename,
+                    "content": content,
+                    "parse_method": parsed["method"],
+                }
+            )
+            logger.info(
+                "附件解析完成: %s, 字符数=%s",
+                filename,
+                len(content) if content else 0,
+            )
+        return file_contents
+    except Exception:
+        for file_id in stored_file_ids:
+            try:
+                privacy_service.delete_attachment(user_id, file_id)
+            except Exception:
+                pass
+        raise
 
 def extract_text_from_pdf(file_path):
     """从PDF文件中提取文本"""
@@ -70,10 +230,44 @@ def parse_url_content(url):
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
         }
-        response = requests.get(url, headers=headers, timeout=10)
+        current_url = url
+        response = None
+        for _ in range(4):
+            validate_public_url(current_url)
+            response = requests.get(
+                current_url,
+                headers=headers,
+                timeout=(5, 10),
+                allow_redirects=False,
+                stream=True,
+            )
+            if response.status_code in {301, 302, 303, 307, 308}:
+                location = response.headers.get("location")
+                response.close()
+                if not location:
+                    raise ValueError("重定向缺少目标地址")
+                current_url = urljoin(current_url, location)
+                continue
+            break
+        else:
+            raise ValueError("重定向次数过多")
+
         response.raise_for_status()
+        content_type = response.headers.get("content-type", "").lower()
+        if content_type and not any(
+            allowed in content_type
+            for allowed in ("text/html", "text/plain", "application/xhtml+xml")
+        ):
+            response.close()
+            raise ValueError("URL 内容类型不受支持")
+        content = bytearray()
+        for chunk in response.iter_content(chunk_size=65536):
+            content.extend(chunk)
+            if len(content) > 1024 * 1024:
+                raise ValueError("URL 内容过大")
+        response.close()
         
-        soup = BeautifulSoup(response.content, 'html.parser')
+        soup = BeautifulSoup(bytes(content), "html.parser")
         
         # 提取标题
         title = soup.find('title')
@@ -93,62 +287,106 @@ def parse_url_content(url):
                 break
         
         return {
-            "url": url,
+            "url": current_url,
             "title": title_text,
             "content": content_text[:1000],  # 限制长度
             "status": "success"
+        }
+    except UnsafeURLError as e:
+        logger.warning("URL安全校验失败: %s", str(e))
+        return {
+            "url": url,
+            "title": "无法解析",
+            "content": str(e),
+            "status": "error",
         }
     except Exception as e:
         logger.error(f"URL解析失败: {e}")
         return {
             "url": url,
             "title": "解析失败",
-            "content": f"无法解析URL内容: {str(e)}",
+            "content": "无法解析该 URL，请检查地址或稍后重试",
             "status": "error"
         }
 
 
 @router.post("/", response_model=ChatResponse)
-async def chat(request: ChatRequest):
+async def chat(payload: ChatRequest, http_request: Request):
     """
     聊天接口（启用记忆系统）
     """
     try:
-        response = await chat_service.chat(request, use_memory_system=True)
+        payload.user_id = require_user_scope(http_request, payload.user_id)
+        require_session_owner_if_exists(http_request, payload.session_id)
+        response = await chat_service.chat(payload, use_memory_system=True)
         return response
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"聊天接口错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("聊天接口错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="聊天服务暂时不可用")
 
 
 @router.post("/simple", response_model=ChatResponse)
-async def chat_simple(request: ChatRequest):
+async def chat_simple(payload: ChatRequest, http_request: Request):
     """
     简单聊天接口（不使用记忆系统，用于对比）
     """
     try:
-        response = await chat_service.chat(request, use_memory_system=False)
+        payload.user_id = require_user_scope(http_request, payload.user_id)
+        require_session_owner_if_exists(http_request, payload.session_id)
+        response = await chat_service.chat(payload, use_memory_system=False)
         return response
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"简单聊天接口错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("简单聊天接口错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="聊天服务暂时不可用")
 
 
 @router.get("/sessions/{session_id}/summary")
-async def get_session_summary(session_id: str):
+async def get_session_summary(session_id: str, request: Request):
     """获取会话摘要"""
     try:
-        summary = await chat_service.get_session_summary(session_id)
-        if "error" in summary:
-            raise HTTPException(status_code=404, detail=summary["error"])
-        return summary
+        user_id = require_session_owner(request, session_id)
+        return conversation_summary_service.refresh(session_id, user_id)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"获取会话摘要错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="获取会话摘要失败")
+
+
+@router.get("/models")
+async def get_available_chat_models():
+    """Expose safe model strategies without exposing provider credentials."""
+    return {
+        "default_model": Config.DEFAULT_MODEL,
+        "strategies": [
+            {
+                "id": "fast",
+                "label": "快速",
+                "description": "较短回答和更低延迟",
+            },
+            {
+                "id": "balanced",
+                "label": "均衡",
+                "description": "兼顾质量、时延和成本",
+            },
+            {
+                "id": "deep",
+                "label": "深度",
+                "description": "更充分的分析和更长回答",
+            },
+        ],
+    }
 
 
 @router.get("/sessions/{session_id}/history")
-async def get_session_history(session_id: str, limit: int = 20):
+async def get_session_history(
+    session_id: str,
+    limit: int = Query(20, ge=1, le=200),
+):
     """获取会话历史"""
     try:
         history = await chat_service.get_session_history(session_id, limit)
@@ -160,52 +398,222 @@ async def get_session_history(session_id: str, limit: int = 20):
                 "messages": []
             }
         return history
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取会话历史错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取会话历史错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取会话历史失败")
+
+
+@router.patch("/sessions/{session_id}/messages/{message_id}/emotion")
+async def correct_message_emotion(
+    session_id: str,
+    message_id: int,
+    payload: MessageEmotionCorrectionRequest,
+    request: Request,
+):
+    """Correct one user-owned message emotion and its legacy analysis row."""
+    user_id = require_session_owner(request, session_id)
+    try:
+        result = await chat_service.update_message_emotion(
+            session_id=session_id,
+            user_id=user_id,
+            message_id=message_id,
+            emotion=payload.emotion,
+            intensity=payload.intensity,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "notice": "情绪标签已更新。",
+        **result,
+    }
 
 
 @router.get("/users/{user_id}/sessions")
-async def get_user_sessions(user_id: str, limit: int = 50):
+async def get_user_sessions(
+    user_id: str,
+    limit: int = Query(50, ge=1, le=100),
+):
     """获取用户的所有会话列表"""
     try:
         sessions = await chat_service.get_user_sessions(user_id, limit)
         return sessions
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取用户会话列表错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取用户会话列表错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取会话列表失败")
 
 
 @router.get("/users/{user_id}/sessions/search")
-async def search_user_sessions(user_id: str, keyword: str = "", limit: int = 50):
+async def search_user_sessions(
+    user_id: str,
+    keyword: str = "",
+    limit: int = Query(50, ge=1, le=100),
+):
     """搜索用户会话"""
     try:
         result = await chat_service.search_user_sessions(user_id, keyword, limit)
         return result
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"搜索用户会话错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("搜索用户会话错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="搜索会话失败")
+
+
+@router.patch("/sessions/{session_id}")
+async def rename_session(session_id: str, request: RenameSessionRequest):
+    """Rename a session after verifying it belongs to the user."""
+    try:
+        result = await chat_service.rename_session(
+            session_id=session_id,
+            user_id=request.user_id,
+            title=request.title,
+        )
+        if not result:
+            raise HTTPException(status_code=404, detail="会话不存在或不属于该用户")
+        return {
+            "message": "会话标题更新成功",
+            **result,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"重命名会话错误: {e}")
+        raise HTTPException(status_code=500, detail="重命名会话失败")
+
+
+@router.patch("/sessions/{session_id}/metadata")
+async def update_session_metadata(
+    session_id: str,
+    payload: SessionMetadataUpdateRequest,
+    request: Request,
+):
+    """Update folders, tags, and pin state for a user-owned session."""
+    user_id = require_session_owner(request, session_id)
+    result = await chat_service.update_session_metadata(
+        session_id,
+        user_id,
+        payload.dict(exclude_unset=True),
+    )
+    if not result:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return result
+
+
+@router.post("/sessions/{session_id}/branch")
+async def branch_session(
+    session_id: str,
+    payload: SessionBranchRequest,
+    request: Request,
+):
+    """Create a new conversation branch from one persisted message."""
+    user_id = require_session_owner(request, session_id)
+    try:
+        result = await chat_service.create_session_branch(
+            session_id,
+            user_id,
+            message_id=payload.message_id,
+            title=payload.title,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if not result:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    return result
+
+
+@router.get("/sessions/{session_id}/export")
+async def export_session(
+    session_id: str,
+    request: Request,
+    format: str = "markdown",
+):
+    """Download a session transcript as Markdown or JSON."""
+    user_id = require_session_owner(request, session_id)
+    data = await chat_service.export_session(session_id, user_id)
+    if not data:
+        raise HTTPException(status_code=404, detail="会话不存在")
+    ascii_title = "".join(
+        char if char.isascii() and (char.isalnum() or char in ("-", "_")) else "_"
+        for char in (data.get("title") or "conversation")
+    )[:80] or "conversation"
+    encoded_title = quote(str(data.get("title") or "conversation")[:80])
+    if format == "json":
+        return JSONResponse(
+            data,
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{ascii_title}.json"; '
+                    f"filename*=UTF-8''{encoded_title}.json"
+                )
+            },
+        )
+    if format != "markdown":
+        raise HTTPException(status_code=422, detail="format 仅支持 markdown 或 json")
+    lines = [
+        f"# {data['title']}",
+        "",
+        f"- 会话 ID：{data['session_id']}",
+        f"- 创建时间：{data['created_at']}",
+        f"- 是否无痕：{'是' if data.get('incognito') else '否'}",
+        "",
+    ]
+    for item in data["messages"]:
+        role = "你" if item["role"] == "user" else "心屿"
+        lines.extend(
+            [
+                f"## {role} · {item.get('timestamp') or ''}",
+                "",
+                item["content"],
+                "",
+            ]
+        )
+    return PlainTextResponse(
+        "\n".join(lines),
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{ascii_title}.md"; '
+                f"filename*=UTF-8''{encoded_title}.md"
+            )
+        },
+    )
 
 
 @router.post("/sessions/batch-delete")
-async def delete_sessions_batch(session_ids: List[str]):
+async def delete_sessions_batch(session_ids: List[str], request: Request):
     """批量删除会话"""
     try:
         if not session_ids:
             raise HTTPException(status_code=400, detail="会话ID列表不能为空")
+        if len(session_ids) > 100:
+            raise HTTPException(status_code=413, detail="单次最多删除 100 个会话")
+
+        for session_id in session_ids:
+            require_session_owner_if_exists(request, session_id)
         
-        result = await chat_service.delete_sessions_batch(session_ids)
+        user_id = require_user_scope(request, None)
+        result = await chat_service.delete_sessions_batch(
+            session_ids,
+            user_id,
+        )
         return result
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"批量删除会话错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("批量删除会话错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="批量删除会话失败")
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_session(session_id: str):
+async def delete_session(session_id: str, request: Request):
     """删除会话"""
     try:
-        success = await chat_service.delete_session(session_id)
+        user_id = require_session_owner(request, session_id)
+        success = await chat_service.delete_session(session_id, user_id)
         
         if not success:
             raise HTTPException(status_code=404, detail="会话不存在")
@@ -214,9 +622,11 @@ async def delete_session(session_id: str):
             "message": "会话删除成功",
             "session_id": session_id
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"删除会话错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("删除会话错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="删除会话失败")
 
 
 @router.get("/users/{user_id}/emotion-trends")
@@ -227,69 +637,34 @@ async def get_user_emotion_trends(user_id: str):
         if "error" in trends:
             raise HTTPException(status_code=404, detail=trends["error"])
         return trends
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取情感趋势错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取情感趋势错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取情感趋势失败")
 
 
 @router.post("/with-attachments", response_model=ChatResponse)
 async def chat_with_attachments(
+    request: Request,
     message: str = Form(...),
     session_id: str = Form(None),
     user_id: str = Form(...),
     url_contents: str = Form(None),
     deep_thinking: str = Form("false"),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
     files: List[UploadFile] = File(default=[])
 ):
     """带附件的聊天接口（支持文件上传）"""
     try:
-        # 处理文件附件
-        file_contents = []
-        attachment_parse_errors = []
-        if files:
-            for file in files:
-                if not file.filename or not is_allowed_file(file.filename):
-                    raise HTTPException(status_code=400, detail=f"不支持的文件类型: {file.filename}")
-                
-                # 保存文件
-                file_id = str(uuid.uuid4())
-                file_extension = Path(file.filename).suffix
-                file_path = UPLOAD_DIR / f"{file_id}{file_extension}"
-                
-                # 读取文件内容并检查大小
-                file_content = await file.read()
-                if len(file_content) > MAX_FILE_SIZE:
-                    raise HTTPException(status_code=400, detail=f"文件过大: {file.filename}")
-                
-                # 写入文件
-                with open(file_path, "wb") as buffer:
-                    buffer.write(file_content)
-                
-                # 提取文件内容
-                content = ""
-                if file_extension.lower() == '.pdf':
-                    content = extract_text_from_pdf(file_path)
-                    if not content or not content.strip():
-                        attachment_parse_errors.append(f"{file.filename}: PDF未提取到可读文本")
-                elif file_extension.lower() in ['.jpg', '.jpeg', '.png', '.gif']:
-                    content = extract_text_from_image(file_path)
-                elif file_extension.lower() == '.txt':
-                    with open(file_path, 'r', encoding='utf-8') as f:
-                        content = f.read()
-
-                logger.info(f"附件解析完成: {file.filename}, 字符数={len(content) if content else 0}")
-                
-                file_contents.append({
-                    "filename": file.filename,
-                    "content": content,
-                    "type": file.content_type
-                })
-
-        if attachment_parse_errors:
-            raise HTTPException(
-                status_code=422,
-                detail="; ".join(attachment_parse_errors) + "。请检查PDF是否为扫描件，或尝试上传可复制文本的PDF。"
-            )
+        user_id = require_user_scope(request, user_id)
+        require_session_owner_if_exists(request, session_id)
+        file_contents = await _prepare_attachment_contents(
+            files,
+            user_id=user_id,
+            session_id=session_id,
+        )
         
         # 处理URL内容
         url_contents_list = []
@@ -317,7 +692,9 @@ async def chat_with_attachments(
         chat_request = ChatRequest(
             message=enhanced_message,
             session_id=session_id,
-            user_id=user_id
+            user_id=user_id,
+            latitude=latitude,
+            longitude=longitude,
         )
         
         # 调用聊天服务
@@ -327,17 +704,25 @@ async def chat_with_attachments(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"带附件聊天接口错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("带附件聊天接口错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="带附件聊天服务暂时不可用")
 
 
 @router.post("/stream")
 async def chat_stream(
+    request: Request,
     message: str = Form(...),
     session_id: str = Form(None),
     user_id: str = Form(...),
     url_contents: str = Form(None),
     deep_thinking: str = Form("false"),
+    latitude: Optional[float] = Form(None),
+    longitude: Optional[float] = Form(None),
+    model_strategy: str = Form("balanced"),
+    incognito: bool = Form(False),
+    conversation_mode: str = Form("listen"),
+    use_long_term_memory: str = Form("true"),
+    excluded_memory_ids: str = Form("[]"),
     files: List[UploadFile] = File(default=[])
 ):
     """
@@ -345,44 +730,13 @@ async def chat_stream(
     逐 token 返回 LLM 输出，大幅改善长任务体验。
     """
     # ---- 1. 处理附件（同步阶段） ----
-    file_contents = []
-    attachment_parse_errors = []
-    try:
-        if files:
-            for file in files:
-                if not file.filename or not is_allowed_file(file.filename):
-                    raise HTTPException(status_code=400, detail=f"不支持的文件类型: {file.filename}")
-                file_id = str(uuid.uuid4())
-                file_extension = Path(file.filename).suffix
-                file_path = UPLOAD_DIR / f"{file_id}{file_extension}"
-                file_content = await file.read()
-                if len(file_content) > MAX_FILE_SIZE:
-                    raise HTTPException(status_code=400, detail=f"文件过大: {file.filename}")
-                with open(file_path, "wb") as buffer:
-                    buffer.write(file_content)
-                content = ""
-                if file_extension.lower() == '.pdf':
-                    content = extract_text_from_pdf(file_path)
-                    if not content or not content.strip():
-                        attachment_parse_errors.append(f"{file.filename}: PDF未提取到可读文本")
-                elif file_extension.lower() in ['.jpg', '.jpeg', '.png', '.gif']:
-                    content = extract_text_from_image(file_path)
-                elif file_extension.lower() == '.txt':
-                    with open(file_path, 'r', encoding='utf-8') as f:
-                        content = f.read()
-
-                logger.info(f"附件解析完成: {file.filename}, 字符数={len(content) if content else 0}")
-                file_contents.append({"filename": file.filename, "content": content})
-
-        if attachment_parse_errors:
-            raise HTTPException(
-                status_code=422,
-                detail="; ".join(attachment_parse_errors) + "。请检查PDF是否为扫描件，或尝试上传可复制文本的PDF。"
-            )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"附件处理失败: {e}")
+    user_id = require_user_scope(request, user_id)
+    require_session_owner_if_exists(request, session_id)
+    file_contents = await _prepare_attachment_contents(
+        files,
+        user_id=user_id,
+        session_id=session_id,
+    )
 
     # ---- 2. 构建增强消息 ----
     enhanced_message = message
@@ -402,144 +756,50 @@ async def chat_stream(
         for uc in url_contents_list:
             enhanced_message += f"\n链接: {uc.get('url','')}\n标题: {uc.get('title','')}\n内容: {uc.get('content','')[:500]}\n"
 
+    sid = session_id or str(uuid.uuid4())
+    try:
+        stream_request = ChatRequest(
+            message=enhanced_message,
+            session_id=sid,
+            user_id=user_id,
+            deep_thinking=str(deep_thinking).lower() == "true",
+            latitude=latitude,
+            longitude=longitude,
+            model_strategy=model_strategy,
+            incognito=incognito,
+            conversation_mode=conversation_mode,
+            use_long_term_memory=(
+                str(use_long_term_memory).lower() == "true"
+            ),
+            excluded_memory_ids=_safe_json_list(excluded_memory_ids),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     # ---- 3. SSE 流式生成 ----
     async def event_stream():
-        engine = chat_service.chat_engine
         try:
-            # 发送开始信号
             yield f"data: {json.dumps({'type':'start'})}\n\n"
-
-            from backend.database import DatabaseManager, ChatSession
-            sid = session_id or str(uuid.uuid4())
-
-            # 构建历史
-            db_manager = DatabaseManager()
-            with db_manager as db:
-                recent = db.get_session_messages(sid, limit=10)
-                history_text = ""
-                for msg in list(reversed(recent[-5:])):
-                    history_text += f"{'用户' if msg.role == 'user' else '心语'}: {msg.content}\n"
-
-            # 长期记忆
-            long_term = ""
-            if hasattr(engine, 'vector_store') and engine.vector_store:
-                try:
-                    similar = engine.vector_store.search_similar_conversations(
-                        query=enhanced_message[:200], session_id=None, n_results=2
-                    )
-                    if similar and similar.get('documents'):
-                        long_term = "\n相关历史参考：\n"
-                        for doc in similar['documents'][0][:2]:
-                            long_term += f"- {doc[:100]}\n"
-                except Exception:
-                    pass
-
-            # 使用 httpx 直接流式调用 API（解决 LangChain astream 兼容性问题）
-            import httpx
-            from backend.xinyu_prompt import XINYU_SYSTEM_PROMPT, build_full_prompt
-
-            api_key = engine.api_key
-            api_base_url = engine.api_base_url
-            model = engine.model
-
-            # 当有文件附件时，切换到内容分析模式而非纯情感陪伴模式
-            if file_contents:
-                system_content = (
-                    '你是"心语"，一位智能AI助手。用户上传了文件附件并请求你分析。'
-                    '请根据用户的具体要求，认真分析附件内容并给出有用的回答。'
-                    '回答要专业、详细、有条理。如果用户要求总结、分析、提取信息等，请直接执行任务。'
+            async for event in chat_service.stream_chat(stream_request):
+                yield (
+                    "data: "
+                    + json.dumps(event, ensure_ascii=False)
+                    + "\n\n"
                 )
-                messages_payload = [
-                    {"role": "system", "content": system_content},
-                    {"role": "user", "content": enhanced_message}
-                ]
-            else:
-                system_content = build_full_prompt(
-                    user_input=enhanced_message,
-                    history_text=history_text.strip(),
-                    long_term_memory=long_term
-                )
-                messages_payload = [
-                    {"role": "system", "content": system_content},
-                    {"role": "user", "content": enhanced_message}
-                ]
-
-            if str(deep_thinking).lower() == "true":
-                messages_payload[0]["content"] += (
-                    "\n\n用户已开启深度思考模式。请先充分分析问题的背景、约束和可能影响，"
-                    "再给出结构清晰、审慎且可执行的回答；不要展示隐含推理过程。"
-                )
-
-            full_response = ""
-            async with httpx.AsyncClient(timeout=120.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{api_base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": model,
-                        "messages": messages_payload,
-                        "temperature": 0.7,
-                        "stream": True,
-                    },
-                ) as resp:
-                    if resp.status_code != 200:
-                        error_body = await resp.aread()
-                        raise Exception(f"API返回错误 ({resp.status_code}): {error_body.decode()}")
-                    async for line in resp.aiter_lines():
-                        if not line.startswith("data: "):
-                            continue
-                        data_str = line[6:].strip()
-                        if data_str == "[DONE]":
-                            break
-                        try:
-                            chunk_data = json.loads(data_str)
-                            delta = chunk_data.get("choices", [{}])[0].get("delta", {})
-                            token = delta.get("content", "")
-                            if token:
-                                full_response += token
-                                yield f"data: {json.dumps({'type':'token','content':token})}\n\n"
-                        except (json.JSONDecodeError, IndexError, KeyError):
-                            continue
-
-            # 分析情绪
-            emotion = "neutral"
-            suggestions = []
-            try:
-                emotion_data = engine.analyze_emotion(enhanced_message)
-                emotion = emotion_data.get("emotion", "neutral")
-                if hasattr(engine, '_get_emotion_suggestions'):
-                    suggestions = engine._get_emotion_suggestions(emotion)
-            except Exception:
-                pass
-
-            # 保存到数据库
-            try:
-                with DatabaseManager() as db:
-                    existing_session = db.db.query(ChatSession).filter(
-                        ChatSession.session_id == sid
-                    ).first()
-                    if not existing_session:
-                        db.create_session(sid, user_id)
-                    else:
-                        existing_session.updated_at = datetime.utcnow()
-                    db.save_message(session_id=sid, user_id=user_id, role="user",
-                                    content=message, emotion=emotion)
-                    db.save_message(session_id=sid, user_id=user_id, role="assistant",
-                                    content=full_response, emotion=emotion)
-                    db.db.commit()
-            except Exception as e:
-                logger.error(f"流式保存消息失败: {e}")
-
-            # 发送完成信号（含元数据）
-            yield f"data: {json.dumps({'type':'done','session_id':sid,'emotion':emotion,'suggestions':suggestions})}\n\n"
 
         except Exception as e:
             logger.error(f"流式生成失败: {e}", exc_info=True)
-            yield f"data: {json.dumps({'type':'error','content':f'生成出错: {str(e)}'})}\n\n"
+            yield (
+                "data: "
+                + json.dumps(
+                    {
+                        "type": "error",
+                        "content": "回复生成暂时中断，请稍后重试。",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n\n"
+            )
 
         yield "data: [DONE]\n\n"
 
@@ -564,7 +824,9 @@ async def parse_url(data: dict):
         
         result = parse_url_content(url)
         return result
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"URL解析接口错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("URL解析接口错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="URL解析失败")
 

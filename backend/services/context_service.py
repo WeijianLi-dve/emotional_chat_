@@ -10,7 +10,11 @@ from backend.context_assembler import ContextAssembler, UserProfile
 from backend.services.memory_service import MemoryService
 from backend.services.context_rot_solver import ContextRotSolver, ContextRotThreshold
 from backend.services.context_retrieval_optimizer import ContextRetrievalOptimizer
-from backend.database import DatabaseManager
+from backend.database import DatabaseManager, UserMemorySummary
+from backend.services.field_encryption import decrypt_sensitive_field
+from backend.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 class ContextService:
@@ -77,6 +81,24 @@ class ContextService:
             emotion=emotion,
             emotion_intensity=emotion_intensity
         )
+        with DatabaseManager() as db:
+            summaries = (
+                db.db.query(UserMemorySummary)
+                .filter(
+                    UserMemorySummary.user_id == user_id,
+                    UserMemorySummary.user_confirmed == True,
+                )
+                .order_by(UserMemorySummary.updated_at.desc())
+                .limit(12)
+                .all()
+            )
+            context["memory_summaries"] = [
+                {
+                    "title": item.title,
+                    "summary": decrypt_sensitive_field(item.summary) or "",
+                }
+                for item in summaries
+            ]
         
         # 应用上下文腐烂解决方案
         if self.enable_rot_solver and auto_reduce:
@@ -159,7 +181,7 @@ class ContextService:
                     for msg in reversed(messages)  # 按时间正序
                 ]
         except Exception as e:
-            print(f"获取对话历史失败: {e}")
+            logger.warning("获取对话历史失败: %s", e)
             return []
     
     async def get_user_profile(self, user_id: str) -> UserProfile:

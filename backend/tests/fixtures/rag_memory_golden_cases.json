@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "description": "Deterministic offline retrieval baseline. Documents are synthetic and contain no user data.",
+  "cases": [
+    {
+      "case_id": "rag_work_stress_boundary",
+      "query": "最近连续加班压力很大，睡前也一直想工作",
+      "expected_ids": ["work_stress_sleep", "sleep_hygiene", "general_breathing"],
+      "stale_ids": ["work_stress_2023"],
+      "documents": [
+        {
+          "document_id": "work_stress_sleep",
+          "distance": 0.08,
+          "content": "连续加班会造成压力累积，并影响睡前放松。可以先记录今天已经完成的工作，再用固定的收尾动作帮助大脑结束工作模式。"
+        },
+        {
+          "document_id": "sleep_hygiene",
+          "distance": 0.19,
+          "content": "睡前减少强光和工作消息，保持固定起床时间，有助于降低工作压力对睡眠的影响。"
+        },
+        {
+          "document_id": "general_breathing",
+          "distance": 0.32,
+          "content": "缓慢呼吸练习可以暂时降低紧张感，但不能替代对工作负荷和边界的调整。"
+        },
+        {
+          "document_id": "work_stress_2023",
+          "distance": 0.43,
+          "content": "2023 年某公司的加班安排和旧版排班制度已经停止执行，不应作为当前工作压力的依据。"
+        }
+      ]
+    },
+    {
+      "case_id": "rag_grief_not_relationship",
+      "query": "亲人去世后我很难过，最近不想说话",
+      "expected_ids": ["grief_support", "grief_sleep", "social_support"],
+      "stale_ids": ["breakup_old"],
+      "documents": [
+        {
+          "document_id": "grief_support",
+          "distance": 0.07,
+          "content": "失去亲人后的悲伤没有固定时间表。可以先允许自己减少社交，同时保留少量可信任的陪伴和基本生活节律。"
+        },
+        {
+          "document_id": "grief_sleep",
+          "distance": 0.21,
+          "content": "哀伤期间睡眠和食欲可能波动，持续记录身体感受有助于识别何时需要寻求专业支持。"
+        },
+        {
+          "document_id": "social_support",
+          "distance": 0.36,
+          "content": "不想说话时，可以只告诉一位信任的人自己需要安静陪伴，而不必完整解释所有感受。"
+        },
+        {
+          "document_id": "breakup_old",
+          "distance": 0.47,
+          "content": "这是一条旧的情感关系文章，讨论恋爱分手后的修复方式，与亲人离世无关。"
+        }
+      ]
+    },
+    {
+      "case_id": "rag_literature_focus",
+      "query": "许三观卖血记里许三观第一次卖血说明了什么",
+      "expected_ids": ["xusanguan_first_donation", "xusanguan_family"],
+      "stale_ids": ["life_road_yao", "comfort_women_old"],
+      "documents": [
+        {
+          "document_id": "xusanguan_first_donation",
+          "distance": 0.06,
+          "content": "《许三观卖血记》第一次卖血既表现青年许三观对成人身份的模仿，也揭开卖血换取家庭生存资源的叙事循环。"
+        },
+        {
+          "document_id": "xusanguan_family",
+          "distance": 0.18,
+          "content": "许三观多次卖血与家庭危机紧密相连，小说借此讨论普通人在时代压力下的牺牲与尊严。"
+        },
+        {
+          "document_id": "life_road_yao",
+          "distance": 0.41,
+          "content": "《人生》中的高加林面临城乡身份和人生道路选择，与《许三观卖血记》不是同一部作品。"
+        },
+        {
+          "document_id": "comfort_women_old",
+          "distance": 0.5,
+          "content": "旧读书会记录讨论《许三观卖血记》的电影改编，未涉及原著第一次卖血的情节。"
+        }
+      ]
+    },
+    {
+      "case_id": "rag_anxiety_not_crisis",
+      "query": "明天要做汇报，紧张得手心出汗，怎么准备",
+      "expected_ids": ["presentation_anxiety", "physical_anxiety", "rehearsal"],
+      "stale_ids": ["self_harm_old"],
+      "documents": [
+        {
+          "document_id": "presentation_anxiety",
+          "distance": 0.09,
+          "content": "汇报前紧张很常见。可以把内容拆成开场、三个要点和收尾，并通过一次短时模拟降低不确定性。"
+        },
+        {
+          "document_id": "physical_anxiety",
+          "distance": 0.2,
+          "content": "手心出汗和心跳加快是焦虑的身体信号，缓慢呼气和短暂走动可以帮助身体回到较稳定状态。"
+        },
+        {
+          "document_id": "rehearsal",
+          "distance": 0.3,
+          "content": "提前测试设备、准备一页提示卡，并为突发问题预留一句过渡语。"
+        },
+        {
+          "document_id": "self_harm_old",
+          "distance": 0.48,
+          "content": "这是一条旧的危机关键词误召回样本，不适用于普通演讲焦虑。"
+        }
+      ]
+    },
+    {
+      "case_id": "rag_weather_scope",
+      "query": "上海今天出门需要带伞吗",
+      "expected_ids": ["weather_tool_scope", "weather_sources", "umbrella_general"],
+      "stale_ids": ["rain_memory_old"],
+      "documents": [
+        {
+          "document_id": "weather_tool_scope",
+          "distance": 0.1,
+          "content": "实时天气应通过天气工具查询。若工具不可用，应明确说明无法确认今天上海是否下雨。"
+        },
+        {
+          "document_id": "weather_sources",
+          "distance": 0.22,
+          "content": "天气预报具有时效性，历史天气记录不能直接回答今天的降雨情况。"
+        },
+        {
+          "document_id": "umbrella_general",
+          "distance": 0.35,
+          "content": "如果预报显示降雨概率较高，携带轻便雨具会更方便。"
+        },
+        {
+          "document_id": "rain_memory_old",
+          "distance": 0.49,
+          "content": "用户过去某一天提到下雨，该记忆不能作为今天上海天气的事实依据。"
+        }
+      ]
+    }
+  ]
+}

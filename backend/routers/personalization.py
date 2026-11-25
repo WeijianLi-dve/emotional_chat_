@@ -23,6 +23,7 @@ from backend.services.prompt_composer import (
     get_role_template,
     get_all_role_templates
 )
+from backend.services.personalization_service import get_personalization_service
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,9 @@ router = APIRouter(
     prefix="/api/personalization",
     tags=["personalization"]
 )
+
+# 个性化配置按 user_id 一条记录存储；模板是公共只读资源。
+# 更新配置前先校验路径中的 user_id 与 JWT 当前用户一致。
 
 
 # ============================================
@@ -117,7 +121,7 @@ async def get_user_config(user_id: str, db: Session = Depends(get_db)):
                 "config": {
                     "user_id": user_id,
                     "role": "温暖倾听者",
-                    "role_name": "心语",
+                    "role_name": "心屿",
                     "personality": "温暖耐心",
                     "tone": "温和",
                     "style": "简洁",
@@ -236,7 +240,7 @@ async def create_or_update_config(
             config_data = {
                 "user_id": user_id,
                 "role": update_data.role or "温暖倾听者",
-                "role_name": update_data.role_name or "心语",
+                "role_name": update_data.role_name or "心屿",
                 "role_background": update_data.role_background,
                 "personality": update_data.personality or "温暖耐心",
                 "tone": update_data.tone or "温和",
@@ -272,6 +276,7 @@ async def create_or_update_config(
         
         db.commit()
         db.refresh(config_db)
+        get_personalization_service().clear_cache(user_id)
         
         # 返回更新后的配置（调用get_user_config）
         return await get_user_config(user_id, db)
@@ -351,6 +356,7 @@ async def delete_user_config(user_id: str, db: Session = Depends(get_db)):
         
         db.delete(config_db)
         db.commit()
+        get_personalization_service().clear_cache(user_id)
         
         return {
             "success": True,

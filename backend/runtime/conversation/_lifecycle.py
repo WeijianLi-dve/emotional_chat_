@@ -60,8 +60,6 @@ class LifecycleMixin:
 
         # ── FSM ──
         self._fsm = SessionFSM()
-        if is_module_enabled("session_fsm"):
-            self._fsm.transition(SessionState.IDLE)
 
         # ── Hooks ──
         self._dispatcher = HookDispatcher(hooks or [])
@@ -114,11 +112,11 @@ class LifecycleMixin:
             return
 
         # 注册默认 Skills
-        from runtime.skills.emotion_skill import EmotionSkill
-        from runtime.skills.memory_skill import MemorySkill
-        from runtime.skills.planning_skill import PlanningSkill
-        from runtime.skills.reflect_skill import ReflectSkill
-        from runtime.skills.tool_skill import ToolSkill
+        from backend.runtime.skills.emotion_skill import EmotionSkill
+        from backend.runtime.skills.memory_skill import MemorySkill
+        from backend.runtime.skills.planning_skill import PlanningSkill
+        from backend.runtime.skills.reflect_skill import ReflectSkill
+        from backend.runtime.skills.tool_skill import ToolSkill
 
         self._skill_registry.register(EmotionSkill(emotion_analyzer=emotion_analyzer), order=0)
         self._skill_registry.register(MemorySkill(memory_hub=memory_hub), order=1)

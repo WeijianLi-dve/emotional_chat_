@@ -5,11 +5,16 @@ RAG知识库管理模块
 """
 
 import os
+import json
+import re
+from functools import lru_cache
 from typing import List, Dict, Any, Optional, Tuple
 from pathlib import Path
 import logging
 from datetime import datetime
 from chromadb.config import Settings as ChromaSettings
+from huggingface_hub import snapshot_download
+from langchain_community.embeddings import HuggingFaceBgeEmbeddings
 
 # 使用兼容层统一处理 langchain 导入
 from .langchain_compat import (
@@ -18,11 +23,149 @@ from .langchain_compat import (
 )
 
 from .chunking_selector import ChunkingStrategySelector
+from .governance import (
+    APPROVED,
+    ARCHIVED,
+    LIFECYCLE_STATUSES,
+    KnowledgeGovernanceService,
+)
 
 from backend.logging_config import get_logger
-from config import Config
+from config import Config, PROJECT_ROOT
 
 logger = get_logger(__name__)
+
+
+def _resolve_project_path(path: str) -> str:
+    """Resolve a configured path relative to the project root."""
+    resolved = Path(path).expanduser()
+    if not resolved.is_absolute():
+        resolved = Path(PROJECT_ROOT) / resolved
+    return str(resolved.resolve())
+
+
+@lru_cache(maxsize=4)
+def _load_local_embeddings_cached(
+    model_name: str,
+    cache_dir: str,
+    device: str,
+    local_files_only: bool,
+    query_instruction: str,
+) -> HuggingFaceBgeEmbeddings:
+    """Load a local embedding model once per process."""
+    model_path = Path(model_name).expanduser()
+    if model_path.is_dir():
+        model_source = str(model_path.resolve())
+    else:
+        model_source = snapshot_download(
+            repo_id=model_name,
+            cache_dir=cache_dir,
+            local_files_only=local_files_only,
+        )
+
+    return HuggingFaceBgeEmbeddings(
+        model_name=model_source,
+        cache_folder=cache_dir,
+        model_kwargs={
+            "device": device,
+            "local_files_only": local_files_only,
+        },
+        encode_kwargs={"normalize_embeddings": True},
+        query_instruction=query_instruction,
+        show_progress=False,
+    )
+
+
+def build_knowledge_embeddings(
+    provider: Optional[str] = None,
+    model_name: Optional[str] = None,
+    cache_dir: Optional[str] = None,
+    device: Optional[str] = None,
+    local_files_only: Optional[bool] = None,
+    query_instruction: Optional[str] = None,
+) -> Optional[Any]:
+    """Build the RAG embedding backend without coupling it to the chat model."""
+    resolved_provider = (
+        provider or getattr(Config, "EMBEDDING_PROVIDER", "local")
+    ).strip().lower()
+
+    if resolved_provider in {"none", "text", "disabled", "local-text"}:
+        logger.info("向量嵌入已禁用，RAG 使用文本匹配模式")
+        return None
+
+    if resolved_provider in {"local", "huggingface", "sentence-transformers"}:
+        resolved_model = model_name or getattr(
+            Config, "EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5"
+        )
+        resolved_cache_dir = _resolve_project_path(
+            cache_dir or getattr(Config, "EMBEDDING_CACHE_DIR", "./data/models")
+        )
+        resolved_device = device or getattr(Config, "EMBEDDING_DEVICE", "cpu")
+        resolved_local_only = (
+            getattr(Config, "EMBEDDING_LOCAL_FILES_ONLY", True)
+            if local_files_only is None
+            else local_files_only
+        )
+        resolved_instruction = query_instruction or getattr(
+            Config,
+            "EMBEDDING_QUERY_INSTRUCTION",
+            "为这个句子生成表示以用于检索相关文章：",
+        )
+        Path(resolved_cache_dir).mkdir(parents=True, exist_ok=True)
+        try:
+            embeddings = _load_local_embeddings_cached(
+                resolved_model,
+                resolved_cache_dir,
+                resolved_device,
+                bool(resolved_local_only),
+                resolved_instruction,
+            )
+            logger.info(
+                "已启用本地向量嵌入模型: %s (device=%s, cache=%s)",
+                resolved_model,
+                resolved_device,
+                resolved_cache_dir,
+            )
+            return embeddings
+        except Exception as exc:
+            logger.error(
+                "本地向量嵌入模型加载失败，RAG 将降级为文本匹配模式: %s",
+                exc,
+            )
+            return None
+
+    if resolved_provider in {"openai", "openai-compatible"}:
+        api_key = getattr(Config, "EMBEDDING_API_KEY", None)
+        base_url = getattr(Config, "EMBEDDING_BASE_URL", "")
+        if not api_key:
+            logger.warning(
+                "EMBEDDING_PROVIDER=openai 但未配置 EMBEDDING_API_KEY，"
+                "RAG 将降级为文本匹配模式"
+            )
+            return None
+        try:
+            embeddings = OpenAIEmbeddings(
+                openai_api_key=api_key,
+                openai_api_base=base_url or None,
+                model=model_name
+                or getattr(Config, "EMBEDDING_MODEL", "text-embedding-v1"),
+                check_embedding_ctx_length=False,
+            )
+            logger.info("已启用独立 OpenAI-compatible 向量嵌入服务")
+            return embeddings
+        except Exception as exc:
+            logger.error(
+                "初始化 OpenAI-compatible Embeddings 失败，"
+                "RAG 将降级为文本匹配模式: %s",
+                exc,
+            )
+            return None
+
+    logger.warning(
+        "未知 EMBEDDING_PROVIDER=%s，RAG 将降级为文本匹配模式",
+        resolved_provider,
+    )
+    return None
 
 
 class KnowledgeBaseManager:
@@ -44,31 +187,29 @@ class KnowledgeBaseManager:
             chunk_size: 块大小（字符数）
             chunk_overlap: 块重叠（字符数）
         """
-        self.persist_directory = persist_directory
-        
-        # 启用真实的 Embedding 模型 (使用配置的 API Key)
-        api_key = Config.LLM_API_KEY
-        if api_key:
-            try:
-                self.embeddings = OpenAIEmbeddings(
-                    openai_api_key=api_key,
-                    openai_api_base=Config.LLM_BASE_URL,
-                    model="text-embedding-v1", # 使用通义千问支持的文本向量模型名称
-                    check_embedding_ctx_length=False  # 关闭通义不兼容的长度检查
-                )
-                logger.info("已成功启用真实的向量嵌入模型(OpenAI Compatible Embeddings)")
-            except Exception as e:
-                logger.error(f"初始化 Embeddings 失败，回退为None: {e}")
-                self.embeddings = None
-        else:
-            self.embeddings = None
-            logger.warning("未配置 LLM_API_KEY，降级为文本匹配模式")
+        self.persist_directory = _resolve_project_path(persist_directory)
+
+        # RAG embedding 与聊天模型独立，默认使用项目内缓存的中文本地模型。
+        self.embedding_provider = getattr(Config, "EMBEDDING_PROVIDER", "local")
+        self.embedding_model = getattr(
+            Config, "EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5"
+        )
+        self.embeddings = build_knowledge_embeddings()
+        self.embedding_description = (
+            f"{self.embedding_provider}:{self.embedding_model}"
+            if self.embeddings is not None
+            else "文本存储模式"
+        )
             
         self.vectorstore: Optional[Chroma] = None
-        self.chroma_client_settings = ChromaSettings(anonymized_telemetry=False)
+        self.chroma_client_settings = ChromaSettings(
+            anonymized_telemetry=False,
+            is_persistent=True,
+            persist_directory=self.persist_directory,
+        )
         
         # 确保目录存在
-        Path(persist_directory).mkdir(parents=True, exist_ok=True)
+        Path(self.persist_directory).mkdir(parents=True, exist_ok=True)
         
         # 文档分块器配置（保持向后兼容）
         self.text_splitter = RecursiveCharacterTextSplitter(
@@ -87,8 +228,14 @@ class KnowledgeBaseManager:
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap
         )
+        self.governance = KnowledgeGovernanceService()
+        self._governance_ready = False
         
-        logger.info(f"知识库管理器初始化完成，持久化目录: {persist_directory}, 分块策略: {chunking_strategy}")
+        logger.info(
+            "知识库管理器初始化完成，持久化目录: %s, 分块策略: %s",
+            self.persist_directory,
+            chunking_strategy,
+        )
     
     def load_pdf_documents(self, pdf_path: str) -> List[Document]:
         """
@@ -227,7 +374,9 @@ class KnowledgeBaseManager:
                 actual_strategy = strategy or self.chunking_strategy
                 chunks = self.strategy_selector.split_documents(
                     documents,
-                    strategy=actual_strategy
+                    strategy=(
+                        None if actual_strategy == "auto" else actual_strategy
+                    ),
                 )
             else:
                 # 使用传统分块器（向后兼容）
@@ -266,6 +415,7 @@ class KnowledgeBaseManager:
                     chunk.metadata['chunk_id'] = i
                 if 'timestamp' not in chunk.metadata:
                     chunk.metadata['timestamp'] = datetime.now().isoformat()
+            chunks = self.governance.enrich_documents(chunks)
             
             # 如果没有嵌入函数，使用简单的文本存储
             if self.embeddings is None:
@@ -285,11 +435,15 @@ class KnowledgeBaseManager:
                     documents=filtered_chunks,
                     embedding=self.embeddings,
                     persist_directory=self.persist_directory,
-                    client_settings=self.chroma_client_settings
+                    client_settings=self.chroma_client_settings,
+                    ids=[
+                        str(chunk.metadata["document_id"])
+                        for chunk in filtered_chunks
+                    ],
                 )
-                vectorstore.persist()
                 
                 self.vectorstore = vectorstore
+                self._governance_ready = True
                 logger.info("向量存储创建完成并持久化")
                 return vectorstore
         except Exception as e:
@@ -316,7 +470,16 @@ class KnowledgeBaseManager:
             logger.error(f"加载向量存储失败: {e}")
             raise
     
-    def add_documents(self, documents: List[Document]) -> None:
+    def add_documents(
+        self,
+        documents: List[Document],
+        *,
+        lifecycle_status: Optional[str] = None,
+        category: Optional[str] = None,
+        sensitivity: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        source_id: Optional[str] = None,
+    ) -> None:
         """
         向现有向量存储添加文档
         
@@ -338,18 +501,71 @@ class KnowledgeBaseManager:
             # 分割文档
             chunks = self.split_documents(documents)
             
-            # 添加元数据
+            # 添加生命周期、分类和标签元数据
             for i, chunk in enumerate(chunks):
                 chunk.metadata['timestamp'] = datetime.now().isoformat()
+                chunk.metadata.setdefault("chunk_id", i)
+            chunks = self.governance.enrich_documents(
+                chunks,
+                lifecycle_status=lifecycle_status,
+                category=category,
+                sensitivity=sensitivity,
+                tags=tags,
+                source_id=source_id,
+            )
             
             # 添加到向量存储
-            self.vectorstore.add_documents(chunks)
-            self.vectorstore.persist()
+            self.vectorstore.add_documents(
+                chunks,
+                ids=[str(chunk.metadata["document_id"]) for chunk in chunks],
+            )
+            self._governance_ready = True
             
             logger.info("文档添加完成并持久化")
         except Exception as e:
             logger.error(f"添加文档失败: {e}")
             raise
+
+    def add_prepared_documents(
+        self,
+        documents: List[Document],
+        *,
+        lifecycle_status: str,
+        category: str,
+        sensitivity: str,
+        tags: Optional[List[str]] = None,
+        source_id: Optional[str] = None,
+    ) -> int:
+        """Add already-split chunks without running the splitter a second time."""
+        chunks = self.governance.enrich_documents(
+            documents,
+            lifecycle_status=lifecycle_status,
+            category=category,
+            sensitivity=sensitivity,
+            tags=tags,
+            source_id=source_id,
+        )
+        for index, chunk in enumerate(chunks):
+            chunk.metadata.setdefault("chunk_id", index)
+            chunk.metadata.setdefault("timestamp", datetime.now().isoformat())
+        if self.embeddings is None:
+            if not hasattr(self, "text_storage"):
+                self.text_storage = []
+            self.text_storage.extend(chunks)
+            self._governance_ready = True
+            return len(chunks)
+        if self.vectorstore is None:
+            try:
+                self.load_vectorstore()
+            except Exception:
+                self.create_vectorstore(chunks)
+                return len(chunks)
+        self.vectorstore.add_documents(
+            chunks,
+            ids=[str(chunk.metadata["document_id"]) for chunk in chunks],
+        )
+        self._governance_ready = True
+        return len(chunks)
     
     def search_similar(self, query: str, k: int = 3, filter: Optional[Dict[str, Any]] = None) -> List[Document]:
         """
@@ -401,7 +617,12 @@ class KnowledgeBaseManager:
             logger.error(f"相似度搜索失败: {e}")
             raise
     
-    def search_with_score(self, query: str, k: int = 3) -> List[Tuple[Document, float]]:
+    def search_with_score(
+        self,
+        query: str,
+        k: int = 3,
+        filter: Optional[Dict[str, Any]] = None,
+    ) -> List[Tuple[Document, float]]:
         """
         带评分的相似度搜索
         
@@ -413,17 +634,316 @@ class KnowledgeBaseManager:
             (文档, 相似度分数)元组列表
         """
         try:
+            if self.embeddings is None:
+                documents = self.search_similar(query, k=k, filter=filter)
+                return [(document, 1.0) for document in documents]
             if self.vectorstore is None:
                 logger.info("向量存储未加载，尝试加载...")
                 self.load_vectorstore()
             
             logger.info(f"执行带评分的相似度搜索: {query[:50]}...")
-            results = self.vectorstore.similarity_search_with_score(query, k=k)
+            results = self.vectorstore.similarity_search_with_score(
+                query,
+                k=k,
+                filter=filter,
+            )
             logger.info(f"搜索完成，返回 {len(results)} 个结果")
             return results
         except Exception as e:
             logger.error(f"带评分的相似度搜索失败: {e}")
             raise
+
+    def get_documents(
+        self,
+        limit: int = 1000,
+        filter: Optional[Dict[str, Any]] = None,
+    ) -> List[Document]:
+        """Return knowledge chunks for keyword recall and admin governance."""
+        if hasattr(self, "text_storage") and self.embeddings is None:
+            documents = list(self.text_storage)
+            return [
+                document
+                for document in documents
+                if self._metadata_matches(document.metadata or {}, filter)
+            ][:limit]
+
+        if self.vectorstore is None:
+            self.load_vectorstore()
+        collection = getattr(self.vectorstore, "_collection", None)
+        if collection is None:
+            return []
+        payload = collection.get(
+            limit=max(1, int(limit)),
+            where=filter,
+            include=["documents", "metadatas"],
+        )
+        documents = payload.get("documents") or []
+        metadatas = payload.get("metadatas") or []
+        ids = payload.get("ids") or []
+        return [
+            Document(
+                page_content=documents[index] or "",
+                metadata={
+                    **(metadatas[index] or {}),
+                    "chroma_id": ids[index],
+                },
+            )
+            for index in range(min(len(documents), len(metadatas), len(ids)))
+        ]
+
+    def ensure_governance_metadata(self) -> int:
+        """Idempotently backfill governance fields on legacy Chroma records."""
+        if self._governance_ready:
+            return 0
+        if self.vectorstore is None and self.embeddings is not None:
+            try:
+                self.load_vectorstore()
+            except Exception:
+                self._governance_ready = True
+                return 0
+        collection = getattr(self.vectorstore, "_collection", None)
+        if collection is None:
+            self._governance_ready = True
+            return 0
+
+        payload = collection.get(include=["documents", "metadatas"])
+        ids = payload.get("ids") or []
+        documents = payload.get("documents") or []
+        metadatas = payload.get("metadatas") or []
+        update_ids: List[str] = []
+        update_metadatas: List[Dict[str, Any]] = []
+        for index, chroma_id in enumerate(ids):
+            original = dict(metadatas[index] or {})
+            content = documents[index] or ""
+            document = Document(page_content=content, metadata=dict(original))
+            enriched = self.governance.enrich_documents([document])[0].metadata
+            if enriched != original:
+                update_ids.append(chroma_id)
+                update_metadatas.append(enriched)
+        if update_ids:
+            collection.update(ids=update_ids, metadatas=update_metadatas)
+            logger.info("RAG 知识治理元数据已补齐: %s 个文档块", len(update_ids))
+        self._governance_ready = True
+        return len(update_ids)
+
+    def list_documents(
+        self,
+        *,
+        status: Optional[str] = None,
+        category: Optional[str] = None,
+        source_id: Optional[str] = None,
+        limit: int = 200,
+    ) -> List[Dict[str, Any]]:
+        self.ensure_governance_metadata()
+        items: List[Dict[str, Any]] = []
+        for document in self.get_documents(limit=5000):
+            metadata = document.metadata or {}
+            if status and metadata.get("lifecycle_status") != status:
+                continue
+            if category and metadata.get("category") != category:
+                continue
+            if source_id and metadata.get("source_id") != source_id:
+                continue
+            items.append(
+                {
+                    "document_id": metadata.get("document_id"),
+                    "citation_id": metadata.get("citation_id"),
+                    "source_id": metadata.get("source_id"),
+                    "source": metadata.get("source"),
+                    "topic": metadata.get("topic"),
+                    "category": metadata.get("category"),
+                    "tags": self._parse_tags(metadata.get("tags")),
+                    "sensitivity": metadata.get("sensitivity"),
+                    "lifecycle_status": metadata.get("lifecycle_status"),
+                    "is_active": bool(metadata.get("is_active", True)),
+                    "collected_at": metadata.get("collected_at"),
+                    "reviewed_at": metadata.get("reviewed_at"),
+                    "preview": document.page_content[:800],
+                }
+            )
+            if len(items) >= max(1, min(limit, 5000)):
+                break
+        return items
+
+    def update_document_metadata(
+        self,
+        *,
+        document_ids: Optional[List[str]] = None,
+        source_ids: Optional[List[str]] = None,
+        updates: Optional[Dict[str, Any]] = None,
+    ) -> int:
+        self.ensure_governance_metadata()
+        if self.vectorstore is None:
+            return 0
+        collection = getattr(self.vectorstore, "_collection", None)
+        if collection is None:
+            return 0
+        allowed = {
+            "lifecycle_status",
+            "category",
+            "tags",
+            "sensitivity",
+            "expires_at",
+            "reviewed_at",
+            "archived_at",
+            "is_active",
+            "review_notes",
+        }
+        normalized_updates = {
+            key: value
+            for key, value in (updates or {}).items()
+            if key in allowed
+        }
+        status = normalized_updates.get("lifecycle_status")
+        if status is not None and status not in LIFECYCLE_STATUSES:
+            raise ValueError("无效的知识生命周期状态")
+        if "tags" in normalized_updates and not isinstance(
+            normalized_updates["tags"], str
+        ):
+            normalized_updates["tags"] = json.dumps(
+                normalized_updates["tags"] or [],
+                ensure_ascii=False,
+            )
+        if status == APPROVED:
+            normalized_updates["reviewed_at"] = datetime.utcnow().isoformat()
+            normalized_updates["is_active"] = True
+        elif status == ARCHIVED:
+            normalized_updates["archived_at"] = datetime.utcnow().isoformat()
+            normalized_updates["is_active"] = False
+
+        wanted_ids = set(document_ids or [])
+        wanted_sources = set(source_ids or [])
+        if not wanted_ids and not wanted_sources:
+            raise ValueError("必须指定 document_ids 或 source_ids")
+        payload = collection.get(include=["metadatas"])
+        records = payload.get("ids") or []
+        metadatas = payload.get("metadatas") or []
+        target_ids: List[str] = []
+        target_metadatas: List[Dict[str, Any]] = []
+        for index, chroma_id in enumerate(records):
+            metadata = dict(metadatas[index] or {})
+            if wanted_ids and metadata.get("document_id") not in wanted_ids:
+                continue
+            if wanted_sources and metadata.get("source_id") not in wanted_sources:
+                continue
+            metadata.update(normalized_updates)
+            target_ids.append(chroma_id)
+            target_metadatas.append(metadata)
+        if target_ids:
+            collection.update(ids=target_ids, metadatas=target_metadatas)
+        return len(target_ids)
+
+    def governance_summary(self) -> Dict[str, Any]:
+        documents = self.list_documents(limit=5000)
+        by_status: Dict[str, int] = {}
+        by_category: Dict[str, int] = {}
+        by_sensitivity: Dict[str, int] = {}
+        for item in documents:
+            status = item.get("lifecycle_status") or "unknown"
+            category = item.get("category") or "unknown"
+            sensitivity = item.get("sensitivity") or "unknown"
+            by_status[status] = by_status.get(status, 0) + 1
+            by_category[category] = by_category.get(category, 0) + 1
+            by_sensitivity[sensitivity] = (
+                by_sensitivity.get(sensitivity, 0) + 1
+            )
+        return {
+            "total_chunks": len(documents),
+            "by_status": by_status,
+            "by_category": by_category,
+            "by_sensitivity": by_sensitivity,
+        }
+
+    def purge_dirty_documents(
+        self,
+        minimum_meaningful_chars: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Remove empty, symbolic, page-number-only, and tiny chunks."""
+        threshold = max(
+            6,
+            int(
+                minimum_meaningful_chars
+                or getattr(
+                    Config,
+                    "RAG_MIN_CHUNK_MEANINGFUL_CHARS",
+                    12,
+                )
+            ),
+        )
+        if self.vectorstore is None:
+            try:
+                self.load_vectorstore()
+            except Exception:
+                return {"removed": 0, "document_ids": []}
+        collection = getattr(self.vectorstore, "_collection", None)
+        if collection is None:
+            return {"removed": 0, "document_ids": []}
+        payload = collection.get(include=["documents", "metadatas"])
+        ids = payload.get("ids") or []
+        documents = payload.get("documents") or []
+        metadatas = payload.get("metadatas") or []
+        remove_ids: List[str] = []
+        remove_document_ids: List[str] = []
+        for index, chroma_id in enumerate(ids):
+            content = documents[index] or ""
+            meaningful = len(
+                re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", content)
+            )
+            if meaningful < threshold:
+                remove_ids.append(chroma_id)
+                remove_document_ids.append(
+                    (metadatas[index] or {}).get("document_id") or chroma_id
+                )
+        if remove_ids:
+            collection.delete(ids=remove_ids)
+            logger.info(
+                "已清理 RAG 脏知识块: %s 个",
+                len(remove_ids),
+            )
+        return {
+            "removed": len(remove_ids),
+            "document_ids": remove_document_ids,
+            "minimum_meaningful_chars": threshold,
+        }
+
+    @staticmethod
+    def _parse_tags(value: Any) -> List[str]:
+        if isinstance(value, list):
+            return [str(item) for item in value]
+        try:
+            parsed = json.loads(value or "[]")
+        except (TypeError, json.JSONDecodeError):
+            return []
+        return [str(item) for item in parsed] if isinstance(parsed, list) else []
+
+    @classmethod
+    def _metadata_matches(
+        cls,
+        metadata: Dict[str, Any],
+        predicate: Optional[Dict[str, Any]],
+    ) -> bool:
+        if not predicate:
+            return True
+        if "$and" in predicate:
+            return all(
+                cls._metadata_matches(metadata, item)
+                for item in predicate["$and"]
+            )
+        if "$or" in predicate:
+            return any(
+                cls._metadata_matches(metadata, item)
+                for item in predicate["$or"]
+            )
+        for key, expected in predicate.items():
+            actual = metadata.get(key)
+            if isinstance(expected, dict):
+                if "$in" in expected and actual not in expected["$in"]:
+                    return False
+                if "$ne" in expected and actual == expected["$ne"]:
+                    return False
+            elif actual != expected:
+                return False
+        return True
     
     def get_retriever(self, search_kwargs: Optional[Dict[str, Any]] = None):
         """
@@ -474,15 +994,28 @@ class KnowledgeBaseManager:
                 return {
                     "status": "就绪",
                     "document_count": len(self.text_storage),
+                    "chunk_count": len(self.text_storage),
                     "persist_directory": self.persist_directory,
-                    "embedding_model": "文本存储模式"
+                    "embedding_model": "文本存储模式",
+                    "vector_backend": "text_storage",
+                    "collection_name": "text_storage",
                 }
             
+            # 已有持久化库时先加载，避免启动阶段误判为空并重复写入。
+            chroma_file = Path(self.persist_directory) / "chroma.sqlite3"
+            if self.vectorstore is None:
+                if chroma_file.is_file() and chroma_file.stat().st_size > 0:
+                    try:
+                        self.load_vectorstore()
+                    except Exception as exc:
+                        logger.warning("加载已有知识库状态失败: %s", exc)
             # 检查向量存储模式
             if self.vectorstore is None:
                 return {
                     "status": "未初始化",
-                    "document_count": 0
+                    "document_count": 0,
+                    "chunk_count": 0,
+                    "vector_backend": "chromadb",
                 }
             
             # 获取集合信息
@@ -492,8 +1025,11 @@ class KnowledgeBaseManager:
             return {
                 "status": "就绪",
                 "document_count": count,
+                "chunk_count": count,
                 "persist_directory": self.persist_directory,
-                "embedding_model": "OpenAI Ada-002"
+                "embedding_model": self.embedding_description,
+                "vector_backend": "chromadb",
+                "collection_name": getattr(collection, "name", None),
             }
         except Exception as e:
             logger.error(f"获取统计信息失败: {e}")
@@ -748,7 +1284,11 @@ class PsychologyKnowledgeLoader:
                 return line
         return "未知主题"
     
-    def load_from_pdf(self, pdf_path: str) -> None:
+    def load_from_pdf(
+        self,
+        pdf_path: str,
+        source_name: Optional[str] = None,
+    ) -> None:
         """
         从PDF文件加载知识
         
@@ -760,9 +1300,26 @@ class PsychologyKnowledgeLoader:
             
             # 加载PDF
             documents = self.kb_manager.load_pdf_documents(pdf_path)
+            upload_name = source_name or Path(pdf_path).name
+            for document in documents:
+                document.metadata.update(
+                    {
+                        "source": upload_name,
+                        "original_filename": upload_name,
+                        "topic": Path(upload_name).stem,
+                    }
+                )
             
-            # 添加到知识库
-            self.kb_manager.add_documents(documents)
+            self.kb_manager.add_documents(
+                documents,
+                lifecycle_status="pending_review",
+                category="uploaded_reference",
+                sensitivity="internal",
+                tags=["上传资料", "待审核"],
+                source_id=self.kb_manager.governance.source_id(
+                    f"upload:{upload_name}"
+                ),
+            )
             
             logger.info(f"成功从PDF加载知识: {pdf_path}")
             
@@ -783,6 +1340,13 @@ class PsychologyKnowledgeLoader:
             # 加载目录下的所有PDF
             documents = self.kb_manager.load_directory_documents(directory_path)
             
+            documents = self.kb_manager.governance.enrich_documents(
+                documents,
+                lifecycle_status="pending_review",
+                category="imported_reference",
+                sensitivity="internal",
+                tags=["目录导入", "待审核"],
+            )
             # 分割并创建向量存储
             chunks = self.kb_manager.split_documents(documents)
             self.kb_manager.create_vectorstore(chunks)
@@ -825,13 +1389,26 @@ class PsychologyKnowledgeLoader:
                             glob_pattern="**/*"
                         )
                         
-                        # 为每个文档添加分类元数据
+                        sensitivity = (
+                            "internal"
+                            if folder in {"clinical_guidelines", "organization_policy"}
+                            else "public"
+                        )
+                        # 保留真实文件路径用于引用和审计。
                         for doc in docs:
+                            source_path = Path(
+                                str(doc.metadata.get("source") or "")
+                            )
                             doc.metadata.update({
                                 "category": category,
                                 "folder": folder,
-                                "source": "知识库文件"
+                                "sensitivity": sensitivity,
+                                "lifecycle_status": "approved",
                             })
+                            if source_path.name:
+                                doc.metadata.setdefault(
+                                    "topic", source_path.stem
+                                )
                         
                         all_documents.extend(docs)
                         logger.info(f"成功加载 {category} 知识，共 {len(docs)} 个文档")
@@ -843,6 +1420,10 @@ class PsychologyKnowledgeLoader:
                     logger.warning(f"知识库目录不存在: {folder_path}")
             
             if all_documents:
+                all_documents = self.kb_manager.governance.enrich_documents(
+                    all_documents,
+                    lifecycle_status="approved",
+                )
                 # 分割文档
                 chunks = self.kb_manager.split_documents(all_documents)
                 

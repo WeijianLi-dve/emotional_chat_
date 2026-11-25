@@ -50,7 +50,7 @@ def example_1_basic_usage():
     
     print(f"用户: 我今天被领导批评了，觉得自己一无是处")
     print(f"情绪: 悲伤 (强度: 7.5)")
-    print(f"\n心语: {result['response']}")
+    print(f"\n心屿: {result['response']}")
     print(f"\n生成方法: {result['generation_method']}")
     print(f"是否有效: {result['is_valid']}")
 
@@ -89,12 +89,12 @@ def example_2_with_history():
     
     print("对话历史:")
     for turn in conversation_history:
-        role = "用户" if turn["role"] == "user" else "心语"
+        role = "用户" if turn["role"] == "user" else "心屿"
         print(f"  {role}: {turn['content']}")
     
     print(f"\n用户: 我觉得快撑不下去了")
     print(f"情绪: 沮丧 (强度: 8.0)")
-    print(f"\n心语: {result['response']}")
+    print(f"\n心屿: {result['response']}")
 
 
 def example_3_with_memory():
@@ -141,7 +141,7 @@ def example_3_with_memory():
     
     print(f"\n用户: 项目终于上线了，但感觉很累")
     print(f"情绪: 沮丧 (强度: 6.0)")
-    print(f"\n心语: {result['response']}")
+    print(f"\n心屿: {result['response']}")
 
 
 def example_4_user_profile():
@@ -182,7 +182,7 @@ def example_4_user_profile():
     
     print(f"\n用户: 我最近心情不好")
     print(f"情绪: 悲伤 (强度: 5.5)")
-    print(f"\n心语: {result['response']}")
+    print(f"\n心屿: {result['response']}")
 
 
 def example_5_crisis_intervention():
@@ -220,7 +220,7 @@ def example_5_crisis_intervention():
     
     print(f"用户: {crisis_input}")
     print(f"⚠️  检测到高风险：{metadata['risk_keywords']}")
-    print(f"\n心语: {result['response']}")
+    print(f"\n心屿: {result['response']}")
     print(f"\n生成方法: {result['generation_method']}")
 
 
@@ -283,7 +283,7 @@ def example_6_complete_pipeline():
     
     # 4. 输出回复
     print("\n4️⃣ 最终回复:")
-    print(f"   心语: {result['response']}")
+    print(f"   心屿: {result['response']}")
 
 
 def example_7_statistics():

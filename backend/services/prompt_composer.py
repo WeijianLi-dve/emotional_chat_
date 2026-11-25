@@ -87,7 +87,7 @@ class PromptComposer:
     def _build_role_prompt(self) -> str:
         """构建角色设定Prompt"""
         role = self.config.get("role", "温暖倾听者")
-        role_name = self.config.get("role_name", "心语")
+        role_name = self.config.get("role_name", "心屿")
         personality = self.config.get("personality", "温暖耐心")
         role_background = self.config.get("role_background", "")
         
@@ -255,8 +255,23 @@ class PromptComposer:
         # 沟通偏好
         comm_prefs = self.config.get("communication_preferences", {})
         if comm_prefs:
-            prefs_str = "\n".join([f"- {k}: {v}" for k, v in comm_prefs.items()])
-            prompt_parts.append(f"沟通偏好：\n{prefs_str}")
+            preference_lines = []
+            preference_labels = {
+                "user_nickname": "称呼用户为",
+                "boundary_notes": "用户明确的交流边界",
+                "long_term_memory_policy": "长期记忆权限",
+            }
+            for key, value in comm_prefs.items():
+                if key in {"onboarding_completed", "onboarding_skipped"}:
+                    continue
+                if value in (None, "", [], {}):
+                    continue
+                label = preference_labels.get(key, key)
+                preference_lines.append(f"- {label}: {value}")
+            if preference_lines:
+                prompt_parts.append(
+                    "沟通偏好：\n" + "\n".join(preference_lines)
+                )
         
         if not prompt_parts:
             return "暂无特定用户偏好记录。"
@@ -295,7 +310,7 @@ class PromptComposer:
         """获取当前配置摘要"""
         return {
             "role": self.config.get("role", "温暖倾听者"),
-            "role_name": self.config.get("role_name", "心语"),
+            "role_name": self.config.get("role_name", "心屿"),
             "tone": self.config.get("tone", "温和"),
             "style": self.config.get("style", "简洁"),
             "empathy_level": self.config.get("empathy_level", 0.8),
@@ -440,7 +455,7 @@ if __name__ == "__main__":
     test_config = {
         "user_id": "test_user",
         "role": "温暖倾听者",
-        "role_name": "心语",
+        "role_name": "心屿",
         "personality": "温暖耐心",
         "tone": "温和",
         "style": "简洁",

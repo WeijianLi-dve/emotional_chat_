@@ -154,9 +154,13 @@ class NewsPlugin(BasePlugin):
                 if result and "error" not in result:
                     return result
             
-            # 如果都失败，返回模拟数据
-            logger.warning("所有新闻源都不可用，返回模拟数据")
-            return self._get_mock_news(category, count)
+            logger.warning("所有新闻源都不可用")
+            return {
+                "error": "实时新闻服务暂不可用，请稍后重试",
+                "category": category,
+                "count": 0,
+                "articles": [],
+            }
         
         except Exception as e:
             logger.error(f"新闻查询失败: {e}")
@@ -176,7 +180,7 @@ class NewsPlugin(BasePlugin):
             
             if response.status_code != 200:
                 logger.error(f"News API错误: {response.status_code}")
-                return self._get_mock_news(category, count)
+                return {"error": "新闻服务暂不可用"}
             
             data = response.json()
             

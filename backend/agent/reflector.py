@@ -205,9 +205,9 @@ class Reflector:
             回访计划（如果需要）
         """
         # 1. 检索需要回访的记忆/事件
-        from .memory_hub import get_memory_hub
+        from .memory_hub import get_memory_hub_async
         
-        memory_hub = get_memory_hub()
+        memory_hub = await get_memory_hub_async(user_id=user_id)
         
         # 获取用户近期重要记忆
         recent_memories = memory_hub.retrieve(
@@ -224,7 +224,7 @@ class Reflector:
                 return followup
         
         # 3. 检查情绪异常
-        emotion_log = memory_hub.get_action_log(user_id, days=7)
+        emotion_log = await memory_hub.get_action_log(user_id, days=7)
         if self._detect_emotional_crisis(emotion_log):
             return {
                 "type": FollowupType.EMOTIONAL_SUPPORT.value,

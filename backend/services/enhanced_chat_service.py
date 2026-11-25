@@ -22,6 +22,10 @@ from backend.services.enhanced_memory_manager import EnhancedMemoryManager
 from backend.services.user_profile_builder import UserProfileBuilder
 from backend.services.enhanced_context_assembler import EnhancedContextAssembler
 from backend.services.proactive_recall_system import ProactiveRecallSystem
+from backend.services.crisis_safety_service import CrisisSafetyService
+from backend.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 # 尝试导入可选功能
 try:
@@ -67,6 +71,7 @@ class EnhancedChatService:
         """
         # 核心引擎
         self.chat_engine = SimpleEmotionalChatEngine()
+        self.safety_service = CrisisSafetyService()
         
         # 增强版组件
         self.memory_manager = EnhancedMemoryManager()
@@ -77,12 +82,12 @@ class EnhancedChatService:
         # 可选功能初始化
         self._init_optional_features(use_rag, use_intent, use_enhanced_processor)
         
-        print("✓ 增强版聊天服务已启动")
-        print(f"  - 记忆管理: 短期滑动窗口 + 长期向量检索 + 时间衰减")
-        print(f"  - 用户画像: 动态构建")
-        print(f"  - 主动回忆: {'启用' if enable_proactive_recall else '禁用'}")
-        print(f"  - RAG: {'启用' if self.rag_enabled else '禁用'}")
-        print(f"  - 意图识别: {'启用' if self.intent_enabled else '禁用'}")
+        logger.info(
+            "增强版聊天服务已启动: proactive=%s rag=%s intent=%s",
+            enable_proactive_recall,
+            self.rag_enabled,
+            self.intent_enabled,
+        )
     
     def _init_optional_features(self, use_rag: bool, use_intent: bool, use_enhanced_processor: bool):
         """初始化可选功能"""
@@ -96,9 +101,9 @@ class EnhancedChatService:
                     enable_duplicate_check=True
                 )
                 self.enhanced_processor_enabled = True
-                print("  ✓ 增强版输入处理器已启用")
+                logger.info("增强版输入处理器已启用")
             except Exception as e:
-                print(f"  ⚠ 增强版输入处理器初始化失败: {e}")
+                logger.warning("增强版输入处理器初始化失败: %s", e)
         
         # RAG服务
         self.rag_enabled = False
@@ -108,11 +113,11 @@ class EnhancedChatService:
                 self.rag_service = RAGIntegrationService()
                 if self.rag_service.rag_service.is_knowledge_available():
                     self.rag_enabled = True
-                    print("  ✓ RAG知识库已启用")
+                    logger.info("RAG 知识库已启用")
                 else:
-                    print("  ⚠ RAG服务已加载，但知识库未初始化")
+                    logger.warning("RAG 服务已加载，但知识库未初始化")
             except Exception as e:
-                print(f"  ⚠ RAG服务初始化失败: {e}")
+                logger.warning("RAG 服务初始化失败: %s", e)
         
         # 意图识别服务
         self.intent_enabled = False
@@ -121,9 +126,9 @@ class EnhancedChatService:
             try:
                 self.intent_service = IntentService()
                 self.intent_enabled = True
-                print("  ✓ 意图识别系统已启用")
+                logger.info("意图识别系统已启用")
             except Exception as e:
-                print(f"  ⚠ 意图识别服务初始化失败: {e}")
+                logger.warning("意图识别服务初始化失败: %s", e)
     
     async def chat(self, request: ChatRequest) -> ChatResponse:
         """
@@ -147,6 +152,65 @@ class EnhancedChatService:
         preprocessed, message = await self._preprocess_input(user_id, message)
         if preprocessed and preprocessed.get("blocked"):
             return self._create_blocked_response(session_id, preprocessed)
+
+        recent_user_messages = (
+            []
+            if request.incognito
+            else [
+                item.get("content", "")
+                for item in await self._get_conversation_history(
+                    session_id,
+                    limit=10,
+                )
+                if item.get("role") == "user"
+            ][-5:]
+        )
+        safety_assessment = self.safety_service.assess(
+            message,
+            recent_user_messages=recent_user_messages,
+        )
+        if safety_assessment.requires_intervention:
+            emotion_result = self.chat_engine.analyze_emotion(message)
+            emotion = emotion_result.get("emotion", "sad")
+            response_text = self.safety_service.build_response(
+                safety_assessment
+            )
+            try:
+                self.safety_service.record_event(
+                    user_id=user_id,
+                    session_id=session_id,
+                    assessment=safety_assessment,
+                )
+            except Exception as exc:
+                logger.error("危机事件记录失败（安全回复继续）: %s", exc)
+            if not request.incognito:
+                await self._save_conversation(
+                    session_id,
+                    user_id,
+                    message,
+                    response_text,
+                    emotion,
+                    9.0,
+                )
+            return ChatResponse(
+                response=response_text,
+                session_id=session_id,
+                emotion=emotion,
+                emotion_intensity=9.0,
+                suggestions=[
+                    "先联系身边可信任的人",
+                    "拨打 120 或 110",
+                    "申请人工支持",
+                ],
+                timestamp=datetime.now(),
+                context={
+                    "used_rag": False,
+                    "crisis_intervention": True,
+                    "safety": {
+                        "crisis": safety_assessment.public_dict(),
+                    },
+                },
+            )
         
         # ============ 第2步：情绪分析 ============
         emotion_result = self.chat_engine.analyze_emotion(message)
@@ -200,20 +264,22 @@ class EnhancedChatService:
         )
         
         # ============ 第11步：保存对话到数据库 ============
-        await self._save_conversation(
-            session_id, user_id, message, response.response, 
-            emotion, emotion_intensity
-        )
+        if not request.incognito:
+            await self._save_conversation(
+                session_id, user_id, message, response.response,
+                emotion, emotion_intensity
+            )
         
         # ============ 第12步：处理并存储记忆 ============
-        await self.memory_manager.process_conversation(
-            session_id=session_id,
-            user_id=user_id,
-            user_message=message,
-            bot_response=response.response,
-            emotion=emotion,
-            emotion_intensity=emotion_intensity
-        )
+        if not request.incognito and request.use_long_term_memory:
+            await self.memory_manager.process_conversation(
+                session_id=session_id,
+                user_id=user_id,
+                user_message=message,
+                bot_response=response.response,
+                emotion=emotion,
+                emotion_intensity=emotion_intensity
+            )
         
         return response
     
@@ -227,7 +293,7 @@ class EnhancedChatService:
                     return preprocessed, message
                 message = preprocessed["cleaned"]
             except Exception as e:
-                print(f"输入预处理失败: {e}")
+                logger.warning("输入预处理失败: %s", e)
         
         return preprocessed, message
     
@@ -240,9 +306,9 @@ class EnhancedChatService:
                 intent_result = intent_analysis.get('intent', {})
                 
                 if intent_analysis.get('action_required', False):
-                    print(f"⚠️ 检测到用户 {user_id} 的危机情况")
+                    logger.warning("意图识别标记需要特殊处理")
             except Exception as e:
-                print(f"意图识别失败: {e}")
+                logger.warning("意图识别失败: %s", e)
         
         return intent_result
     
@@ -262,12 +328,12 @@ class EnhancedChatService:
                     for msg in messages
                 ]
         except Exception as e:
-            print(f"获取对话历史失败: {e}")
+            logger.warning("获取对话历史失败: %s", e)
             return []
     
     def _build_system_prompt(self, context: Dict[str, Any], proactive_prompt: Optional[str]) -> str:
         """构建系统Prompt"""
-        system_prompt = """你是"心语"，一位温暖、耐心的心理陪伴者。"""
+        system_prompt = """你是"心屿"，一位温暖、耐心的心理陪伴者。"""
         
         # 如果有主动回忆提示，添加到系统Prompt
         if proactive_prompt:
@@ -286,7 +352,7 @@ class EnhancedChatService:
             )
             return rag_result
         except Exception as e:
-            print(f"RAG增强失败: {e}")
+            logger.warning("RAG 增强失败: %s", e)
             return None
     
     async def _generate_response(self, request: ChatRequest, rag_result: Optional[Dict],
@@ -307,7 +373,7 @@ class EnhancedChatService:
             try:
                 return self.chat_engine.chat(request)
             except Exception as e:
-                print(f"常规引擎调用失败: {e}")
+                logger.error("常规引擎调用失败: %s", e)
                 return ChatResponse(
                     response="抱歉，我遇到了一些技术问题，请稍后再试。",
                     session_id=session_id,
@@ -382,9 +448,7 @@ class EnhancedChatService:
                 )
                 
         except Exception as e:
-            print(f"保存对话失败: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.error("保存对话失败: %s", e, exc_info=True)
     
     def _create_blocked_response(self, session_id: str, preprocessed: Dict) -> ChatResponse:
         """创建被阻止的响应"""
@@ -431,7 +495,7 @@ class EnhancedChatService:
                     "total": len(messages)
                 }
         except Exception as e:
-            print(f"获取会话历史失败: {e}")
+            logger.warning("获取会话历史失败: %s", e)
             return {
                 "session_id": session_id,
                 "messages": [],
@@ -491,7 +555,7 @@ class EnhancedChatService:
                     "total": len(session_list)
                 }
         except Exception as e:
-            print(f"获取用户会话列表失败: {e}")
+            logger.warning("获取用户会话列表失败: %s", e)
             return {
                 "user_id": user_id,
                 "sessions": [],
@@ -499,13 +563,14 @@ class EnhancedChatService:
                 "error": str(e)
             }
     
-    async def delete_session(self, session_id: str) -> bool:
+    async def delete_session(self, session_id: str, user_id: str) -> bool:
         """删除会话"""
         try:
-            with DatabaseManager() as db:
-                return db.delete_session(session_id)
+            from backend.services.privacy_service import privacy_service
+
+            return privacy_service.delete_session_data(user_id, session_id)
         except Exception as e:
-            print(f"删除会话失败: {e}")
+            logger.warning("删除会话失败: %s", e)
             return False
     
     async def get_user_profile(self, user_id: str) -> Dict[str, Any]:

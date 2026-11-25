@@ -8,6 +8,15 @@ from .base_plugin import BasePlugin
 logger = logging.getLogger(__name__)
 
 
+def _sanitize_call_params(params: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep precise location out of in-memory tool history."""
+    sanitized = dict(params)
+    for key in ("latitude", "longitude", "address", "query", "instruction"):
+        if key in sanitized:
+            sanitized[key] = "<redacted>"
+    return sanitized
+
+
 class PluginManager:
     """插件管理器"""
     
@@ -56,12 +65,28 @@ class PluginManager:
         
         if not plugin.enabled:
             return {"error": f"插件 '{plugin_name}' 已禁用"}
+
+        if plugin_name == "web_search_serper":
+            try:
+                from backend.services.admin_operations_service import (
+                    admin_operations_service,
+                )
+
+                if not admin_operations_service.is_flag_enabled(
+                    "realtime_search_enabled",
+                    True,
+                ):
+                    return {"error": "实时搜索已被管理员关闭"}
+            except Exception:
+                # Do not turn a transient configuration lookup failure into a
+                # hard outage for the local chat fallback.
+                pass
         
         try:
             # 记录调用历史
             call_record = {
                 "plugin": plugin_name,
-                "params": kwargs,
+                "params": _sanitize_call_params(kwargs),
                 "timestamp": None  # 可以添加时间戳
             }
             self.call_history.append(call_record)

@@ -4,11 +4,15 @@ Agent Router - Agent路由
 提供Agent相关的API端点
 """
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from typing import Optional
 
 from backend.services.agent_service import AgentService, get_agent_service
+from backend.auth.access import (
+    require_session_owner_if_exists,
+    require_user_scope,
+)
 
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -32,7 +36,8 @@ class FollowupRequest(BaseModel):
 
 @router.post("/chat")
 async def agent_chat(
-    request: MessageRequest,
+    payload: MessageRequest,
+    request: Request,
     agent_service: AgentService = Depends(get_agent_service)
 ):
     """
@@ -41,10 +46,12 @@ async def agent_chat(
     使用Agent模式处理用户消息，提供智能规划和工具调用
     """
     try:
+        user_id = require_user_scope(request, payload.user_id)
+        require_session_owner_if_exists(request, payload.conversation_id)
         result = await agent_service.process_message(
-            user_id=request.user_id,
-            message=request.message,
-            conversation_id=request.conversation_id
+            user_id=user_id,
+            message=payload.message,
+            conversation_id=payload.conversation_id
         )
         
         return {
@@ -53,6 +60,8 @@ async def agent_chat(
             "data": result
         }
     
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -150,7 +159,8 @@ async def get_available_tools(
 
 @router.post("/followup")
 async def plan_followup(
-    request: FollowupRequest,
+    payload: FollowupRequest,
+    request: Request,
     agent_service: AgentService = Depends(get_agent_service)
 ):
     """
@@ -159,7 +169,8 @@ async def plan_followup(
     为用户创建回访计划
     """
     try:
-        followup = await agent_service.schedule_followup(request.user_id)
+        user_id = require_user_scope(request, payload.user_id)
+        followup = await agent_service.schedule_followup(user_id)
         
         if followup:
             return {

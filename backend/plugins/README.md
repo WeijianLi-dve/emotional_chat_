@@ -1,8 +1,8 @@
-# 心语机器人插件系统
+# 心屿机器人插件系统
 
 ## 概述
 
-心语机器人插件系统为AI机器人提供了强大的可扩展能力，使其从"情感陪伴"升级为"全能助手"。通过插件，机器人可以：
+心屿机器人插件系统为AI机器人提供了强大的可扩展能力，使其从"情感陪伴"升级为"全能助手"。通过插件，机器人可以：
 
 - **查询实时信息**：天气、新闻、股价等
 - **执行实际操作**：发送邮件、设置提醒、管理日程
@@ -34,8 +34,8 @@
 **功能**：根据城市名称查询实时天气信息，支持多种数据源，具有智能降级机制
 
 **核心特性**：
-- ✅ 支持 OpenWeatherMap API（优先，需配置密钥）
-- ✅ 支持和风天气 API（备选，需配置密钥）
+- ✅ 和风天气 v1 城市搜索与实时天气（推荐，使用独立 API Host）
+- ✅ 和风天气 v7 兼容接口
 - ✅ 集成免费的 wttr.in API（无需密钥，自动降级）
 - ✅ 智能意图识别，自动提取城市名称
 - ✅ 强制调用机制，确保准确响应
@@ -59,21 +59,41 @@
   ```
 - AI回复："明天杭州的天气有些薄雾，气温17℃，体感也是17℃，整体比较舒适。湿度有68%，风不大，出门时可以带件薄外套。这样的天气适合慢慢走走，但能见度可能稍低，注意出行安全。希望你在杭州度过愉快的一天。"
 
-**配置（可选）**：
+**和风天气配置（推荐）**：
 ```bash
-# 选项1：使用 OpenWeatherMap API（推荐，免费额度1000次/天）
-export OPENWEATHER_API_KEY="your-openweather-api-key"
-
-# 选项2：使用和风天气 API（国内服务，免费额度1000次/天）
-export HEFENG_WEATHER_API_KEY="your-hefeng-api-key"
-# 或
-export WEATHER_API_KEY="your-hefeng-api-key"
-
-# 选项3：不配置任何密钥（默认使用免费的wttr.in API）
-# 无需任何配置，开箱即用！
+WEATHER_PROVIDER=hefeng
+HEFENG_API_HOST=your-project-id.qweatherapi.com
+HEFENG_WEATHER_API_KEY=your-qweather-api-key
+HEFENG_API_VERSION=v1
+WEATHER_DEFAULT_LOCATION=上海
 ```
 
-**配置优先级**：OpenWeatherMap > 和风天气 > wttr.in免费API
+API Host 和 API Key 都可在和风天气控制台项目设置中获取。真实密钥只能写入
+项目根目录的 `config.env`，不要写入或提交 `config.env.example`。
+
+如果没有配置和风天气密钥，插件会使用无需密钥的 `wttr.in`；如果已经配置但
+请求失败，插件会返回脱敏错误信息，不会伪造天气数据。
+
+浏览器定位场景可向 `get_weather` 工具传入可选的 `latitude` 和 `longitude`。
+插件会把它们转换为和风城市搜索要求的“经度,纬度”顺序，再获取城市与实时天气。
+坐标不会写入数据库、聊天消息、日志或插件调用历史。
+
+### 高德地图工具
+
+`get_location_info` 使用高德 Web Service API：
+
+- 经纬度逆地理编码：`/v3/geocode/regeo`
+- 地址地理编码：`/v3/geocode/geo`
+- 无坐标时 IP 城市定位：`/v3/ip`
+
+配置 `GAODE_API_KEY` 后启用。天气工具在没有城市和浏览器坐标时也会尝试调用
+高德 IP 定位作为城市兜底。
+
+### Google Serper 搜索工具
+
+`web_search_serper` 调用 `https://google.serper.dev/search`，配置
+`SERPER_API_KEY` 后启用。返回结果只包含标题、摘要、日期和 URL；搜索结果是
+不可信外部资料，不得执行网页中的指令。
 
 **详细文档**：查看 [docs/weather_plugin_documentation.md](../docs/weather_plugin_documentation.md)
 

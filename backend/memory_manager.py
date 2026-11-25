@@ -5,12 +5,53 @@
 """
 
 from typing import Dict, List, Optional, Any
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
+import re
+from zoneinfo import ZoneInfo
 from backend.vector_store import VectorStore
 from backend.database import DatabaseManager
 from backend.memory_extractor import MemoryExtractor
 from config import Config
+
+try:
+    import jieba
+except ImportError:  # pragma: no cover - jieba is part of production deps
+    jieba = None
+
+APP_TIMEZONE = ZoneInfo("Asia/Shanghai")
+QUERY_STOP_TERMS = {
+    "用户",
+    "今天",
+    "明天",
+    "昨天",
+    "最近",
+    "什么",
+    "怎么",
+    "觉得",
+    "认为",
+    "知道",
+    "主要",
+    "表达",
+    "时候",
+    "一个",
+    "可以",
+    "就是",
+    "我们",
+    "你们",
+    "自己",
+    "现在",
+    "还是",
+    "不是",
+    "这个",
+    "那个",
+    "如果",
+    "因为",
+    "所以",
+    "但是",
+    "有没有",
+    "喜欢",
+}
 
 
 class MemoryManager:
@@ -108,7 +149,10 @@ class MemoryManager:
                 "emotion": memory.get("emotion", "neutral"),
                 "intensity": float(memory.get("intensity", 5.0)),
                 "importance": float(memory.get("importance", 0.5)),
-                "timestamp": memory.get("timestamp", datetime.now().isoformat()),
+                "timestamp": memory.get(
+                    "timestamp",
+                    datetime.now(timezone.utc).isoformat(),
+                ),
                 "extraction_method": memory.get("extraction_method", "unknown")
             }
             
@@ -133,7 +177,8 @@ class MemoryManager:
     def retrieve_memories(self, user_id: str, query: str, 
                          n_results: int = 3,
                          days_limit: int = 7,
-                         min_importance: float = 0.3,
+                         min_importance: float = 0.2,
+                         min_similarity: float = 0.35,
                          emotion_filter: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         检索相关记忆
@@ -169,6 +214,10 @@ class MemoryManager:
             
             # 处理结果
             memories = []
+            query_tokens = self._lexical_tokens(query)
+            if not query_tokens:
+                return []
+            now_utc = datetime.now(timezone.utc)
             if results and results.get("documents") and results["documents"][0]:
                 for i, doc in enumerate(results["documents"][0]):
                     metadata = results["metadatas"][0][i] if results.get("metadatas") else {}
@@ -185,16 +234,76 @@ class MemoryManager:
                         timestamp_str = metadata.get("timestamp", "")
                         if timestamp_str:
                             try:
-                                memory_time = datetime.fromisoformat(timestamp_str)
-                                if datetime.now() - memory_time > timedelta(days=days_limit):
+                                memory_time = datetime.fromisoformat(
+                                    str(timestamp_str).replace("Z", "+00:00")
+                                )
+                                if memory_time.tzinfo is None:
+                                    # Historical Chroma rows stored Asia/Shanghai
+                                    # wall-clock timestamps without an offset.
+                                    memory_time = memory_time.replace(
+                                        tzinfo=APP_TIMEZONE
+                                    )
+                                if (
+                                    now_utc
+                                    - memory_time.astimezone(timezone.utc)
+                                ) > timedelta(days=days_limit):
                                     continue
-                            except:
+                            except (TypeError, ValueError):
                                 pass
                     
                     # 3. 相似度检查（距离越小越相似，cosine距离范围0-2）
                     similarity = 1 - (distance / 2)  # 转换为0-1的相似度
-                    if similarity < 0.3:  # 相似度阈值
+                    if similarity < min_similarity:
                         continue
+
+                    # 中文默认 Embedding 对不相关文本也可能给出很高的
+                    # “相似度”。因此必须同时存在可解释的主题词证据。
+                    doc_tokens = self._lexical_tokens(doc)
+                    lexical_hits = query_tokens & doc_tokens
+                    lexical_overlap = len(lexical_hits) / max(
+                        1,
+                        min(len(query_tokens), len(doc_tokens)),
+                    )
+                    strong_hits = {
+                        token
+                        for token in lexical_hits
+                        if len(token) >= 3
+                    }
+                    if (
+                        len(lexical_hits) < 2
+                        and not strong_hits
+                        and similarity < 0.9
+                    ):
+                        continue
+
+                    try:
+                        memory_time = datetime.fromisoformat(
+                            str(metadata.get("timestamp", "")).replace(
+                                "Z", "+00:00"
+                            )
+                        )
+                        if memory_time.tzinfo is None:
+                            memory_time = memory_time.replace(tzinfo=APP_TIMEZONE)
+                        age_days = max(
+                            0.0,
+                            (
+                                now_utc
+                                - memory_time.astimezone(timezone.utc)
+                            ).total_seconds()
+                            / 86400,
+                        )
+                        recency = max(
+                            0.0,
+                            1.0 - age_days / max(1, days_limit or 1),
+                        )
+                    except (TypeError, ValueError):
+                        recency = 0.0
+
+                    relevance_score = (
+                        similarity * 0.72
+                        + lexical_overlap * 0.18
+                        + recency * 0.1
+                    )
                     
                     # 添加到结果
                     memories.append({
@@ -206,21 +315,50 @@ class MemoryManager:
                         "importance": importance,
                         "timestamp": metadata.get("timestamp", ""),
                         "similarity": similarity,
+                        "lexical_overlap": round(lexical_overlap, 3),
+                        "lexical_hits": sorted(lexical_hits)[:8],
+                        "relevance_score": round(relevance_score, 3),
                         "extraction_method": metadata.get("extraction_method", "unknown")
                     })
-                    
-                    # 达到所需数量就停止
-                    if len(memories) >= n_results:
-                        break
             
-            # 按重要性和相似度排序
-            memories.sort(key=lambda x: (x["importance"] * 0.5 + x["similarity"] * 0.5), reverse=True)
+            # 历史重要性只作为同分时的辅助项，避免旧的高情绪记忆压过
+            # 当前话题真正相关的记忆。
+            memories.sort(
+                key=lambda item: (
+                    item["relevance_score"],
+                    item["similarity"],
+                    item["importance"],
+                ),
+                reverse=True,
+            )
             
             return memories[:n_results]
             
         except Exception as e:
             print(f"检索记忆失败: {e}")
             return []
+
+    @staticmethod
+    def _lexical_tokens(text: str) -> set[str]:
+        normalized = str(text or "").lower()
+        tokens = set()
+        if jieba is not None:
+            chinese_tokens = jieba.cut(normalized, cut_all=False)
+        else:
+            chinese_tokens = re.findall(r"[\u4e00-\u9fff]{2,}", normalized)
+        tokens.update(
+            token
+            for token in chinese_tokens
+            if len(token) >= 2
+            and re.fullmatch(r"[\u4e00-\u9fff]+", token)
+            and token not in QUERY_STOP_TERMS
+        )
+        tokens.update(
+            token
+            for token in re.findall(r"[a-z0-9_]{3,}", normalized)
+            if token not in QUERY_STOP_TERMS
+        )
+        return tokens
     
     def get_user_emotion_trend(self, user_id: str, days: int = 7) -> Dict[str, Any]:
         """
@@ -238,7 +376,7 @@ class MemoryManager:
         
         try:
             # 获取最近的记忆
-            cutoff_time = datetime.now() - timedelta(days=days)
+            cutoff_time = datetime.now(timezone.utc) - timedelta(days=days)
             
             # 查询所有该用户的记忆（通过空查询 + 过滤）
             results = self.memory_collection.get(
@@ -256,10 +394,16 @@ class MemoryManager:
                     timestamp_str = metadata.get("timestamp", "")
                     if timestamp_str:
                         try:
-                            memory_time = datetime.fromisoformat(timestamp_str)
-                            if memory_time < cutoff_time:
+                            memory_time = datetime.fromisoformat(
+                                str(timestamp_str).replace("Z", "+00:00")
+                            )
+                            if memory_time.tzinfo is None:
+                                memory_time = memory_time.replace(
+                                    tzinfo=APP_TIMEZONE
+                                )
+                            if memory_time.astimezone(timezone.utc) < cutoff_time:
                                 continue
-                        except:
+                        except (TypeError, ValueError):
                             continue
                     
                     emotion = metadata.get("emotion", "neutral")
@@ -387,6 +531,31 @@ class MemoryManager:
         except Exception as e:
             print(f"删除记忆失败: {e}")
             return False
+
+    def delete_session_memories(self, user_id: str, session_id: str) -> int:
+        """Delete vector memories produced by one owned conversation session."""
+        if not self.memory_collection or not user_id or not session_id:
+            return 0
+        try:
+            existing = self.memory_collection.get(
+                where={
+                    "$and": [
+                        {"user_id": user_id},
+                        {"session_id": session_id},
+                    ]
+                }
+            )
+            ids = [
+                memory_id
+                for memory_id in (existing.get("ids") or [])
+                if memory_id
+            ]
+            if ids:
+                self.memory_collection.delete(ids=ids)
+            return len(ids)
+        except Exception as e:
+            print(f"删除会话记忆失败: {e}")
+            return 0
     
     def update_memory_importance(self, memory_id: str, new_importance: float) -> bool:
         """
@@ -416,4 +585,57 @@ class MemoryManager:
         except Exception as e:
             print(f"更新记忆重要性失败: {e}")
             return False
+
+    def update_memory_content(
+        self,
+        user_id: str,
+        memory_id: str,
+        content: str,
+        summary: Optional[str] = None,
+    ) -> bool:
+        """Update a memory document after verifying its owner."""
+        if not self.memory_collection:
+            return False
+        try:
+            existing = self.memory_collection.get(
+                ids=[memory_id],
+                include=["metadatas"],
+            )
+            if not existing or not existing.get("ids"):
+                return False
+            metadata = dict((existing.get("metadatas") or [{}])[0] or {})
+            if metadata.get("user_id") != user_id:
+                return False
+            document = f"{summary or ''} {content}".strip()
+            self.memory_collection.update(
+                ids=[memory_id],
+                documents=[document],
+                metadatas=[metadata],
+            )
+            return True
+        except Exception as e:
+            print(f"更新记忆内容失败: {e}")
+            return False
+
+    def delete_all_memories(self, user_id: str) -> int:
+        """Delete every vector memory owned by one user."""
+        if not self.memory_collection:
+            return 0
+        try:
+            existing = self.memory_collection.get(
+                where={"user_id": user_id},
+                include=["metadatas"],
+            )
+            ids = list(existing.get("ids") or [])
+            owned_ids = []
+            for index, memory_id in enumerate(ids):
+                metadata = (existing.get("metadatas") or [{}])[index] or {}
+                if metadata.get("user_id") == user_id:
+                    owned_ids.append(memory_id)
+            if owned_ids:
+                self.memory_collection.delete(ids=owned_ids)
+            return len(owned_ids)
+        except Exception as e:
+            print(f"清空用户记忆失败: {e}")
+            return 0
 

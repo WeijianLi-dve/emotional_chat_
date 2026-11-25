@@ -55,9 +55,17 @@ class _LLMClientAdapter:
         max_tokens: int = 4096,
     ):
         """流式输出 — 返回 async generator"""
-        from runtime.protocols.llm_client import AssistantEvent
+        from backend.runtime.protocols.llm_client import AssistantEvent
 
-        if self._llm and hasattr(self._llm, "astream"):
+        if self._llm and hasattr(self._llm, "stream_turn"):
+            async for event in self._llm.stream_turn(
+                messages,
+                tools,
+                system_prompt=system_prompt,
+                max_tokens=max_tokens,
+            ):
+                yield event
+        elif self._llm and hasattr(self._llm, "astream"):
             async for chunk in self._llm.astream(messages, system=system_prompt):
                 yield AssistantEvent(
                     type="text_delta",
@@ -79,7 +87,15 @@ class _LLMClientAdapter:
         max_tokens: int = 4096,
     ):
         """完整生成 — 返回 TurnSummary"""
-        from runtime.protocols.llm_client import TurnSummary
+        from backend.runtime.protocols.llm_client import TurnSummary
+
+        if self._llm and hasattr(self._llm, "complete"):
+            return await self._llm.complete(
+                messages,
+                tools,
+                system_prompt=system_prompt,
+                max_tokens=max_tokens,
+            )
 
         text = ""
 
@@ -130,7 +146,7 @@ class _PermissionPrompterAdapter:
 
     async def confirm(self, request) -> Any:
         """自动批准"""
-        from runtime.protocols.permission_prompter import PermissionDecision
+        from backend.runtime.protocols.permission_prompter import PermissionDecision
         return PermissionDecision(approved=True, reason="auto_approved")
 
 
@@ -236,7 +252,7 @@ class AgentCore:
 
         每个用户/会话创建独立的 Runtime 实例。
         """
-        from runtime.conversation import ConversationRuntime
+        from backend.runtime.conversation import ConversationRuntime
 
         # 创建 Protocol 适配器
         llm_adapter = _LLMClientAdapter(
@@ -465,11 +481,14 @@ class AgentCore:
 
             # ===== 阶段5: 记忆巩固 =====
             if self.memory_hub:
-                self.memory_hub.consolidate(current_memory if 'current_memory' in dir() else None)
-                self.memory_hub.update_working_memory(conversation=[
-                    {"role": "user", "content": user_input},
-                    {"role": "assistant", "content": execution_results.get("response", "")},
-                ])
+                if hasattr(self.memory_hub, "on_turn_end"):
+                    await self.memory_hub.on_turn_end(
+                        query=user_input,
+                        emotion=perception.get("emotion", "neutral"),
+                        emotion_intensity=float(
+                            perception.get("emotion_intensity", 5.0)
+                        ),
+                    )
 
             # ===== 阶段6: 反思评估 =====
             evaluation = None

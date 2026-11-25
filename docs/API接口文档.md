@@ -1,6 +1,6 @@
 # 📡 API接口完整文档
 
-本文档提供了心语情感陪伴机器人的完整API接口说明。
+本文档提供了心屿情感陪伴机器人的完整API接口说明。
 
 > **提示**: 交互式API文档可通过访问 `http://localhost:8000/docs` 查看（Swagger UI）
 
@@ -37,7 +37,7 @@ GET /
 **响应示例:**
 ```json
 {
-  "name": "心语情感陪伴机器人",
+  "name": "心屿情感陪伴机器人",
   "version": "3.0.0",
   "status": "running",
   "features": [
@@ -69,7 +69,12 @@ GET /health
   "status": "healthy",
   "timestamp": "2025-10-16T10:00:00.000000",
   "version": "3.0.0",
-  "database": "connected",
+  "database": {
+    "backend": "mysql",
+    "fallback_active": false,
+    "fallback_reason": null,
+    "connected": true
+  },
   "vector_db": "ready",
   "memory_system": "enabled"
 }
@@ -114,6 +119,39 @@ GET /system/info
 
 ## 聊天接口
 
+### 认证
+
+除 `/auth/login`、`/auth/register`、`/health`、`/` 和文档端点外，所有 API
+都需要请求头：
+
+```http
+Authorization: Bearer <access_token>
+```
+
+注册：
+
+```http
+POST /auth/register
+Content-Type: application/json
+
+{"username": "user123", "password": "at-least-8-characters"}
+```
+
+登录：
+
+```http
+POST /auth/login
+Content-Type: application/json
+
+{"username": "user123", "password": "at-least-8-characters"}
+```
+
+两个接口都返回 `access_token`、`token_type` 和用户信息。当前登录用户可通过
+`GET /auth/me` 获取。JWT 默认有效期为 24 小时。
+
+聊天、会话、记忆、个性化、情绪、反馈和评估接口会校验当前 JWT 用户与请求
+中的 `user_id`/`session_id` 是否一致；跨用户访问返回 403 或 404。
+
 ### 4. 普通聊天接口
 
 基础的聊天接口，支持情感分析和上下文理解。
@@ -136,6 +174,16 @@ Content-Type: application/json
 | message | string | 是 | 用户消息内容 |
 | user_id | string | 否 | 用户ID，用于记忆管理 |
 | session_id | string | 否 | 会话ID，不提供则自动创建 |
+| latitude | float | 否 | 浏览器定位纬度，必须与 longitude 同时提供 |
+| longitude | float | 否 | 浏览器定位经度，必须与 latitude 同时提供 |
+
+`latitude` 和 `longitude` 只用于当前请求的天气城市识别与实时天气查询，
+不会写入消息、会话、记忆、调用日志或插件历史。生产环境浏览器定位要求 HTTPS。
+
+助手消息会持久化非敏感回答元数据，包括 RAG 来源、检索活动、意图、记忆数量、
+模型策略和情绪元数据。`/chat/sessions/{session_id}/history` 会同时返回
+`metadata` 与展开后的 `sources`、`activity`、`used_rag`、`model_strategy` 字段，
+因此刷新页面后引用与证据不会丢失。旧历史消息没有该字段时按空值兼容。
 
 **响应示例:**
 ```json
@@ -513,7 +561,73 @@ GET /chat/users/{user_id}/sessions/search?keyword=关键词&limit=50
 | keyword | string | 搜索关键词 |
 | limit | int | 返回数量限制 |
 
-### 8.3 删除会话
+### 8.3 重命名会话
+
+双击历史会话标题时，前端调用此接口更新会话名称。服务端要求
+`session_id` 与 `user_id` 同时匹配，禁止修改其他用户的会话。
+
+```http
+PATCH /chat/sessions/{session_id}
+Content-Type: application/json
+
+{
+  "user_id": "user_123",
+  "title": "睡眠与焦虑复盘"
+}
+```
+
+标题会去除首尾空白，长度限制为 1-80 个字符。
+
+**响应示例:**
+
+```json
+{
+  "message": "会话标题更新成功",
+  "session_id": "0ccdde5c-8592-4e23-893a-8e1a8d8bbaf7",
+  "title": "睡眠与焦虑复盘",
+  "updated_at": "2026-11-19T09:30:00Z"
+}
+```
+
+### 8.4 纠正用户消息情绪
+
+用户确认模型识别有误时，可纠正一条已持久化的本人用户消息。接口同时更新
+`chat_messages.emotion/emotion_intensity` 和同一 `message_id` 的兼容
+`emotion_analysis` 记录，并刷新会话更新时间。
+
+```http
+PATCH /chat/sessions/{session_id}/messages/{message_id}/emotion
+Content-Type: application/json
+
+{
+  "emotion": "calm",
+  "intensity": 3
+}
+```
+
+`emotion` 仅接受 `happy`、`sad`、`angry`、`anxious`、`excited`、`confused`、
+`frustrated`、`lonely`、`grateful`、`neutral`、`calm`。`intensity` 可省略，
+否则限制在 0-10。服务端同时校验会话和消息均属于当前登录用户，不能修改助手消息
+或其他用户数据。
+
+**响应示例:**
+
+```json
+{
+  "notice": "情绪标签已更新。",
+  "updated_analysis_rows": 1,
+  "message": {
+    "id": 42,
+    "role": "user",
+    "content": "今天只是有点累",
+    "emotion": "calm",
+    "emotion_intensity": 3,
+    "timestamp": "2026-11-23T12:30:00Z"
+  }
+}
+```
+
+### 8.5 删除会话
 
 删除指定的会话。
 
@@ -521,7 +635,7 @@ GET /chat/users/{user_id}/sessions/search?keyword=关键词&limit=50
 DELETE /chat/sessions/{session_id}
 ```
 
-### 8.4 批量删除会话
+### 8.6 批量删除会话
 
 批量删除多个会话。
 
@@ -672,21 +786,25 @@ GET /api/rag/status
 {
   "success": true,
   "data": {
-    "status": "ready",
-    "total_documents": 50,
-    "categories": [
-      "认知行为疗法",
-      "正念减压",
-      "积极心理学",
-      "焦虑应对",
-      "睡眠改善",
-      "情绪调节"
-    ],
-    "last_updated": "2025-10-16T09:00:00.000000",
-    "storage": {
-      "type": "ChromaDB",
-      "collection": "mental_health_kb"
-    }
+    "status": "就绪",
+    "document_count": 30,
+    "chunk_count": 30,
+    "vector_backend": "chromadb",
+    "collection_name": "psychology_kb",
+    "governance": {
+      "total_chunks": 30,
+      "by_status": {"approved": 28, "pending_review": 2},
+      "by_category": {"self_help": 10, "organization_policy": 3},
+      "by_sensitivity": {"public": 20, "internal": 10}
+    },
+    "retrieval_cache": {
+      "entries": 8,
+      "hits": 12,
+      "misses": 5,
+      "hit_rate": 0.7059
+    },
+    "reranker_requested": false,
+    "reranker_active": false
   }
 }
 ```
@@ -725,13 +843,67 @@ Content-Type: application/json
 
 ### 10.3 上传PDF文档
 
-上传PDF文档到知识库。
+上传PDF并执行正文提取、本地 OCR 和切片预览。此接口不会直接写入向量库。
 
 ```http
 POST /api/rag/upload/pdf
 Content-Type: multipart/form-data
 
 file: [PDF文件]
+strategy: auto
+chunk_size: 500
+chunk_overlap: 50
+preprocess_whitespace: true
+remove_urls: false
+```
+
+上传文件最大为 `RAG_MAX_UPLOAD_MB`（默认 20 MB），且必须具有 PDF 文件头。
+扫描页会使用本地 RapidOCR 识别。接口返回 `import_id`、OCR 质量、切片数量和
+`can_commit`。只有 OCR 与切片质量都通过且用户显式提交后才写入向量库。
+入库内容仍为 `pending_review + internal`，审核发布前不会进入普通用户检索。
+
+### 10.3.1 查询导入预览
+
+```http
+GET /api/rag/imports/{import_id}
+```
+
+### 10.3.2 重新切片
+
+```http
+POST /api/rag/imports/{import_id}/rechunk
+Content-Type: application/json
+
+{
+  "strategy": "recursive",
+  "chunk_size": 500,
+  "chunk_overlap": 50,
+  "preprocess_whitespace": true,
+  "remove_urls": false
+}
+```
+
+### 10.3.3 核对后提交为待审核
+
+```http
+POST /api/rag/imports/{import_id}/commit
+Content-Type: application/json
+
+{
+  "reviewed": true,
+  "category": "uploaded_reference",
+  "tags": ["情绪调节", "青山医院"],
+  "sensitivity": "internal"
+}
+```
+
+`reviewed=false` 或 OCR/切片质量未通过时拒绝入库。提交成功只代表进入待审核，
+不代表对普通用户发布。
+
+### 10.3.4 取消导入预览
+
+```http
+DELETE /api/rag/imports/{import_id}
 ```
 
 ### 10.4 向知识库提问
@@ -762,10 +934,26 @@ Content-Type: application/json
   "data": {
     "answer": "针对失眠问题，建议您...",
     "knowledge_count": 3,
+    "confidence": 0.81,
+    "retrieval": {
+      "cache_hit": false,
+      "coarse_count": 20,
+      "keyword_count": 12,
+      "rerank_applied": false,
+      "distillation": {"method": "llm", "output_chars": 920}
+    },
+    "compliance": {"safe": true, "action": "allow", "reasons": []},
     "sources": [
       {
+        "citation_id": "rag_8f5d2c1a9b30",
         "content": "睡眠卫生的重要性...",
         "relevance_score": 0.92,
+        "confidence": 0.92,
+        "vector_score": 0.88,
+        "keyword_score": 0.61,
+        "category": "self_help",
+        "tags": ["睡眠", "正念"],
+        "lifecycle_status": "approved",
         "metadata": {
           "source": "心理健康知识库",
           "topic": "睡眠管理"
@@ -809,6 +997,9 @@ Content-Type: application/json
 }
 ```
 
+返回结果包含融合置信度、向量分数、关键词分数、可选精排分数、分类、标签和引用编号。
+普通用户只检索已审核的公开知识；管理员可预览内部和未发布内容。
+
 ### 10.7 重置知识库
 
 删除所有向量数据（谨慎使用）。
@@ -825,13 +1016,76 @@ DELETE /api/rag/reset
 GET /api/rag/test
 ```
 
-### 10.9 获取示例问题
+### 10.9 获取知识治理状态
+
+```http
+GET /api/rag/governance/status
+```
+
+需要管理员权限，返回生命周期分布、分类、敏感等级、缓存命中和精排状态。
+
+### 10.10 查询知识文档
+
+```http
+GET /api/rag/documents?lifecycle_status=pending_review&category=uploaded_reference&limit=200
+```
+
+需要管理员权限。支持按生命周期、分类和来源筛选，返回文档引用编号和待审核预览。
+
+### 10.11 审核、分类、标签化与归档
+
+```http
+POST /api/rag/documents/review
+Content-Type: application/json
+
+{
+  "document_ids": ["doc_xxx"],
+  "source_ids": [],
+  "lifecycle_status": "approved",
+  "category": "self_help",
+  "tags": ["睡眠", "CBT"],
+  "sensitivity": "public",
+  "review_notes": "来源与内容审核通过"
+}
+```
+
+`approved` 和 `rejected` 需要超级管理员；管理员可执行分类、标签、待审核和归档。
+状态变更后会自动清理检索缓存。
+
+### 10.12 补齐历史知识治理元数据
+
+```http
+POST /api/rag/governance/backfill
+```
+
+需要超级管理员权限。为旧知识块补齐生命周期、分类、标签、敏感等级和引用编号。
+
+### 10.13 获取示例问题
 
 获取可以测试的示例问题列表。
 
 ```http
 GET /api/rag/examples
 ```
+
+### 10.14 同步并登记全部知识来源
+
+```http
+POST /api/rag/governance/sync-sources
+```
+
+需要超级管理员权限。根据当前知识块元数据创建或更新 `content_sources`：
+内置资料登记为已发布来源，上传 PDF 自动登记为待审核来源。未提供的授权字段
+使用“未声明”“未标注”，不会虚构作者或许可证。
+
+### 10.15 清理脏知识块
+
+```http
+POST /api/rag/documents/clean-dirty
+```
+
+需要超级管理员权限。物理删除空白、纯符号、页码、过短或没有有效正文的知识块，
+并清理检索缓存。
 
 ---
 
@@ -971,6 +1225,15 @@ GET /memory/users/{user_id}/memories/important?limit=5
 GET /memory/users/{user_id}/memories/search?query=工作压力&n_results=3&days_limit=7
 ```
 
+检索不是单纯使用向量分数，而是“语义相似度 + 中文主题词证据”联合判断。
+默认 Embedding 可能给无关中文文本较高相似度，因此没有主题词证据且相似度未达到
+高置信阈值的结果不会返回。历史重要性只用于同分排序，不再作为主要召回依据。
+
+前端“当前会话相关记忆”默认使用会话最新一条用户消息作为查询。用户可以点击任意
+消息，将其设为当前会话的记忆检索依据；此时查询文本改为被点击消息的内容，并可在
+面板中恢复为跟随最新消息。该选择只影响前端发起的记忆检索，不改变聊天请求中注入
+长期记忆的规则。
+
 ### 12.3 删除记忆
 
 删除指定的记忆。
@@ -1052,6 +1315,13 @@ Content-Type: application/json
 | feedback_type | string | 否 | 反馈类型（positive/negative） |
 | user_message | string | 否 | 用户消息 |
 | bot_response | string | 否 | AI回复 |
+
+快捷反馈可使用 `felt_heard`、`too_long`、`too_preachy`、`not_this` 和
+`need_space`。服务端会记录反馈并调整沟通偏好：
+
+- `too_long`：将回复长度偏好设为精简。
+- `too_preachy` / `not_this`：降低主动建议频率，避免未经邀请的建议。
+- `need_space`：24 小时内暂停主动关怀，并顺延成长提醒。
 
 **响应示例:**
 ```json
@@ -1276,9 +1546,18 @@ Content-Type: application/json
   "role_name": "智者",
   "tone": "沉稳",
   "empathy_level": 0.7,
-  "use_emoji": true
+  "use_emoji": true,
+  "communication_preferences": {
+    "user_nickname": "小林",
+    "boundary_notes": "不要连续追问，少用口号。",
+    "long_term_memory_policy": "enabled",
+    "onboarding_completed": true
+  }
 }
 ```
+
+`communication_preferences` 用于保存首次使用引导中的称呼、交流边界和长期记忆权限。
+更新成功后会清理该用户的个性化 Prompt 进程内缓存，使新设置从下一次聊天开始生效。
 
 ### 15.4 应用角色模板
 
@@ -1646,6 +1925,562 @@ Content-Type: application/json
 ```http
 GET /ab-testing/experiments/{experiment_id}/stats
 ```
+
+---
+
+## 20. 账户安全、成长计划与管理洞察
+
+以下接口除标注为公开接口外，均需要 Bearer Token。
+
+### 20.1 MFA
+
+```http
+GET  /auth/mfa/status
+POST /auth/mfa/setup
+POST /auth/mfa/enable
+POST /auth/mfa/disable
+```
+
+启用 MFA 后，`/auth/login` 和 `/auth/admin/login` 的请求体可增加 `mfa_code`。
+缺少动态验证码时返回 `428 MFA_REQUIRED`，验证码错误时返回 `401 MFA_INVALID`。
+
+### 20.2 GitHub SSO
+
+```http
+GET  /auth/sso/providers
+GET  /auth/sso/github/start?return_to=/dashboard
+GET  /auth/sso/github/callback
+POST /auth/sso/exchange
+```
+
+上述路由属于公开登录流程。SSO 仅关联已验证 GitHub 邮箱与现有管理员邮箱。
+
+### 20.3 情绪日历与成长计划
+
+```http
+GET   /growth/calendar?year=2026&month=11
+GET   /growth/plans
+POST  /growth/plans
+PATCH /growth/plans/{plan_id}
+POST  /growth/plans/{plan_id}/checkins
+GET   /growth/journal
+POST  /growth/journal
+GET   /growth/weekly-report
+POST  /growth/weekly-insight
+GET   /growth/recommendations
+POST  /growth/recommendations/{category}/feedback
+GET   /growth/trends?granularity=month&periods=6
+GET   /growth/blockers?days=90
+GET   /growth/reviews
+POST  /growth/reviews
+POST  /growth/plans/{plan_id}/reminder
+GET   /growth/reminders
+GET   /growth/reminders/due
+DELETE /growth/reminders/{reminder_id}
+POST  /growth/reminders/{reminder_id}/snooze
+GET   /growth/reminders/stats?days=30
+```
+
+所有数据按当前登录用户隔离，不接受客户端指定其他用户 ID。
+
+同一用户已有同名且未归档的成长计划时，再次创建会返回 `409 Conflict`。
+`active`、`paused` 和 `completed` 都会阻止同名新建；只有 `archived` 旧计划
+不参与同名限制。历史遗留的同名计划在列表响应中自动只展示更合适的一条，
+原始记录不会被自动删除。
+
+`/growth/calendar` 每日数据以用户聊天消息中的情绪为主数据源，并兼容历史
+`emotion_analyses` 记录；同一 `message_id` 不会重复计数。返回字段包括
+`dominant_emotion`、`emotion_mix`、`mixed_emotion`、`average_intensity`
+和成长打卡心情（`checkin_moods`、`checkin_dominant_emotion`）。
+
+当天存在非平静情绪时，按非平静情绪的总强度选择主要标签，避免大量中性问答把
+情绪日历覆盖成“平静”；没有非平静情绪时才显示“平静”。当天只有打卡、没有聊天
+分析时，前端仍会展示用户明确记录的打卡心情；月度 `dominant_emotion` 在没有聊天
+分析时回退到打卡心情。2026-11-23 之前已经存在、但没有对应聊天消息的历史分析仍会
+继续显示，不会被删除。
+
+`/growth/weekly-insight` 默认使用大模型生成可解释周报；模型不可用时自动回退到
+确定性总结。`/growth/recommendations` 根据近 7-90 天情绪和日记趋势生成
+呼吸、睡眠、运动和求助建议，并联合计划完成率、偏好、历史计划和
+`helpful`/`not_for_me` 等反馈进行 UCB 式排序。
+
+成长打卡支持 `incomplete_reason`。启用 `adaptive_difficulty` 时，低进度且有
+未完成原因会降低每周目标；完整完成可适度提升目标。`/growth/blockers`
+只返回聚合后的阻塞类别、月度趋势和建议，不返回原始未完成原因。
+
+`/growth/trends` 的 `granularity` 支持 `month`、`quarter`、`year`，返回每个
+周期的心情记录、打卡、平均强度、完成率、生活主题、状态评分和相邻周期趋势。
+
+提醒请求支持 `quiet_start`、`quiet_end` 和 `external_channel`
+（`in_app`、`email`、`sms`）。外部渠道只发送到已验证联系方式；
+`snooze` 接受 5-1440 分钟，并继续遵守免打扰时段。
+
+长期成长档案、教练与自助内容：
+
+```http
+GET    /growth/archive?granularity=week&periods=8
+GET    /growth/timeline
+POST   /growth/timeline
+PATCH  /growth/timeline/{event_id}
+DELETE /growth/timeline/{event_id}
+
+GET    /growth/coach/state
+PUT    /growth/coach/state
+
+GET    /growth/library
+POST   /growth/library/{content_id}/favorite
+POST   /growth/library/{content_id}/practice
+GET    /growth/library/history
+```
+
+`granularity` 支持 `week`、`month`、`quarter` 和 `year`。成长事件正文使用
+字段加密保存；教练模式支持 `normal`、`tired`、`low_energy`、`recovery`，
+到期后自动恢复常规设置。自助内容 ID、时长、引导步骤、收藏、练习历史和效果反馈
+均由当前用户隔离。
+
+### 20.4 记忆生命周期
+
+```http
+GET   /memory/users/{user_id}/timeline
+PATCH /memory/users/{user_id}/memories/{memory_id}/confirmation
+PATCH /memory/users/{user_id}/memories/{memory_id}/retention
+POST  /memory/users/{user_id}/memories/batch-review
+GET   /memory/users/{user_id}/memories/semantic-conflicts
+POST  /memory/users/{user_id}/memories/semantic-conflicts/detect
+POST  /memory/users/{user_id}/memories/semantic-conflicts/{conflict_id}/resolve
+GET   /memory/users/{user_id}/graph?scope=all&query=当前话题&memory_ids=
+GET   /memory/users/{user_id}/memory-policy
+PUT   /memory/users/{user_id}/memory-policy
+GET   /memory/evaluation/semantic-conflicts
+POST  /memory/evaluation/semantic-conflicts/run
+PATCH /memory/evaluation/semantic-conflicts/annotations/{case_id}
+```
+
+时间线返回来源消息、敏感等级、用户确认状态和到期时间。敏感记忆未确认时不会
+参与长期记忆检索。记忆策略包含 `decay_speed`、
+`normal_retention_days` 和 `sensitive_retention_days`，新提取的记忆使用对应用户
+的保留期。
+
+语义矛盾评估以“矛盾”为正类返回 TP、FP、FN、TN、精确率、召回率、F1、
+准确率和混淆矩阵。标注修正接口仅允许 `admin` 与 `super_admin`。
+
+记忆图谱返回人物、事件、偏好、目标和情绪节点，以及同类、同源、语义相关和冲突边。
+每个节点包含记忆来源、创建时间、最后访问时间、有效期、确认状态、敏感等级和冲突信息。
+图谱中的修改、合并和删除复用用户记忆 CRUD 与批量审核接口。
+
+`scope` 支持：
+
+| 值 | 说明 |
+| --- | --- |
+| related | 与 `query` 话题相关的记忆，或显式传入 `memory_ids` 的记忆 |
+| recent_7d | 最近 7 天新增的长期记忆 |
+| all | 当前用户全部有效长期记忆 |
+
+前端默认在存在当前用户消息时选择 `related`，也可以切换“最近 7 天”和“全部记忆”，
+避免把全量个人记忆误认为本轮上下文。
+
+记忆时间线、记忆列表和图谱时间字段统一返回带 `Z` 的 UTC ISO-8601。
+数据库中的无时区时间按 UTC 解释，浏览器负责转换为用户本地时区。
+
+偏好型记忆只从用户明确表达且带有具体主题的语句中提取，例如“我最近在读某本书，
+很喜欢它”。普通一次性问答、单纯询问作品内容不会自动成为长期偏好记忆。
+
+### 20.5 质量基准与内容来源治理
+
+```http
+GET    /admin/benchmarks/cases
+POST   /admin/benchmarks/cases
+DELETE /admin/benchmarks/cases/{case_id}
+GET    /admin/benchmarks/runs
+POST   /admin/benchmarks/run
+
+GET   /admin/content-sources
+POST  /admin/content-sources
+PATCH /admin/content-sources/{source_id}
+POST  /admin/content-sources/{source_id}/review
+```
+
+管理员可登记和运行质量基准；内容来源最终审核仅允许 `super_admin`。
+
+基准套件包括 `quality`、`rag_hallucination`、`prompt_regression`、`red_team`
+和 `safety`。运行接口可通过 `test_types` 只执行指定套件。
+
+```http
+POST /admin/benchmarks/grounding-check
+```
+
+该接口接受回答和证据文档，返回 claim 拆分、NLI 关系、证据摘录、来源引用、
+逐句对齐状态和整体 grounding 分数。
+
+### 20.6 对话工作台与无痕模式
+
+```http
+GET   /chat/models
+PATCH /chat/sessions/{session_id}/metadata
+POST  /chat/sessions/{session_id}/branch
+GET   /chat/sessions/{session_id}/export?format=markdown
+```
+
+会话 metadata 支持 `folder`、`tags` 和 `pinned`。分支接口接收
+`message_id`，复制该消息及之前的消息到新会话，并保存
+`parent_session_id` 与 `branched_from_message_id`。
+
+前端“编辑重发”会从目标用户消息的前一条消息创建分支，再在新分支输入框中预填
+原消息内容。这样原会话保持不变，编辑后的消息不会覆盖历史记录。“从选中消息分支”
+则直接使用当前选中的已保存消息作为分支锚点。
+
+`/chat/stream` 支持以下可选表单字段：
+
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| model_strategy | string | balanced | `fast`、`balanced`、`deep` |
+| incognito | boolean | false | 本轮不写入历史、长期记忆或知识库 |
+| conversation_mode | string | listen | `listen`、`organize`、`action`、`quiet` |
+| use_long_term_memory | boolean | true | 本轮是否检索并写入长期记忆 |
+| excluded_memory_ids | JSON array string | `[]` | 本轮临时排除的长期记忆 ID |
+
+无痕模式仍会执行危机识别；高风险事件按安全策略保留必要审计，这是安全兜底，
+不是普通聊天内容持久化。
+
+`conversation_mode` 只改变倾听、梳理、行动建议或安静陪伴的表达方式，不会跳过情绪、
+意图、危机识别或求助资源策略。`use_long_term_memory=false` 时不会注入长期记忆、
+用户确认摘要或长对话压缩摘要，也不会新增长期记忆；`excluded_memory_ids` 只过滤
+本轮指定记忆，不会删除记忆本身。
+
+`/multimodal/audio/transcribe` 支持前端录音兜底。前端会把浏览器录音在本地解码并
+编码为 16kHz、16-bit、单声道 WAV；后端使用 `WHISPER_MODEL` 指定的本地模型，
+默认 `tiny`，模型缓存到 `data/models/whisper`，不需要外部语音 API。
+
+### 20.6 外部通知和危机转接
+
+```http
+POST /safety/crisis/events/{event_id}/acknowledge
+GET  /admin/notifications
+POST /safety/crisis/queue/{event_id}/handoff
+POST /admin/memory-maintenance/run
+GET  /admin/memory-maintenance/status
+```
+
+用户结束自己的危机支持事件时可提交可选原因：
+
+```json
+{
+  "reason_code": "literature"
+}
+```
+
+允许值为 `literature`（作品/角色讨论）、`third_party`（说的是别人）、
+`safe_now`（当前安全）和 `other`。服务端只保存原因代码和审计状态，不保存
+正在讨论的原文；该反馈不会关闭后续消息的风险识别。
+
+危机转接渠道支持 `webhook`、`email` 和 `sms`。外部 Webhook 只接收事件编号、
+风险级别、处理时间和操作者信息，不接收用户原始危机文本。
+
+### 20.7 多模态情绪
+
+```http
+POST /multimodal/image/emotion
+POST /multimodal/audio/emotion
+POST /multimodal/video/analyze
+POST /multimodal/tts
+```
+
+上传字段分别为 `image_file`、`audio_file` 和 `video_file`。音频情绪当前支持 WAV；
+图片和视频分析使用本地视觉特征作为辅助线索。
+
+### 20.8 数据洞察
+
+```http
+GET /admin/insights/overview?days=30
+```
+
+返回情绪趋势、情绪分布、运营漏斗、7 天风险热力图和模型成本序列。
+该接口仅允许 `admin` 与 `super_admin`。
+
+### 20.9 个人首页、隐私与安全支持
+
+以下接口都要求 Bearer Token，用户范围由登录令牌决定，不接受客户端传入其他
+`user_id`：
+
+```http
+GET    /personal/dashboard
+GET    /personal/search?q=关键词&limit=30
+GET    /personal/continuity
+POST   /personal/continuity/{source_memory_id}/dismiss
+POST   /personal/continuity/{source_memory_id}/snooze
+GET    /personal/weekly-plan
+GET    /personal/practice-effects
+GET    /personal/weekly-helpful-review
+```
+
+个人安全与联系人：
+
+```http
+GET    /personal/safety-plan
+PUT    /personal/safety-plan
+GET    /personal/trusted-contacts
+POST   /personal/trusted-contacts
+PATCH  /personal/trusted-contacts/{contact_id}
+DELETE /personal/trusted-contacts/{contact_id}
+```
+
+可编辑长期记忆摘要：
+
+```http
+GET    /personal/memory-summaries
+POST   /personal/memory-summaries
+POST   /personal/memory-summaries/generate
+PATCH  /personal/memory-summaries/{summary_id}
+DELETE /personal/memory-summaries/{summary_id}
+```
+
+只有 `user_confirmed=true` 的摘要会进入后续聊天上下文。摘要正文、联系方式和
+安全计划字段在配置 `DATA_ENCRYPTION_KEY` 后使用应用层字段加密。
+`POST /personal/memory-summaries/generate` 按记忆类型复用未确认摘要，并清理同类
+历史重复项；重复点击不会持续创建相同标题和相同来源的摘要。
+摘要卡片可直接通过 `PATCH /personal/memory-summaries/{summary_id}` 切换
+`user_confirmed`：确认后参与后续对话上下文，取消确认后仍保留摘要但不再参与上下文。
+
+统一收藏：
+
+```http
+GET  /personal/favorites?limit=24&cursor=<opaque_cursor>
+POST /personal/favorites/toggle
+
+{
+  "resource_type": "answer|message|memory|practice|plan|journal|resource",
+  "resource_id": "目标资源 ID",
+  "title": "显示标题",
+  "summary": "可选摘要",
+  "favorite": true
+}
+```
+
+收藏列表使用按收藏记录 ID 倒序的游标分页。`limit` 默认 24、最大 100；
+首次请求不传 `cursor`，后续将上一页返回的 `next_cursor` 原样传回。响应中的
+`total` 和 `type_counts` 是当前用户全部收藏的真实聚合值，不受当前页限制：
+
+```json
+{
+  "favorites": [],
+  "next_cursor": "eyJpZCI6MTIzfQ",
+  "has_more": true,
+  "limit": 24,
+  "total": 86,
+  "type_counts": {
+    "answer": 52,
+    "practice": 20,
+    "message": 14
+  }
+}
+```
+
+`favorite` 可省略以兼容旧客户端；传入 `true` 或 `false` 时执行幂等设置，适合
+从消息、记忆、计划和练习原位置同步收藏状态。
+
+`resource_type=message` 用于会话书签；后端会校验消息属于当前登录用户。
+连续性提醒支持传入 `{ "forever": true }` 永久关闭某个记忆来源的提醒，或通过
+`snooze` 接口传入 `{ "hours": 24 }` 安排稍后提醒。
+
+`GET /personal/weekly-helpful-review` 汇总最近 7 天的自助练习评分、有帮助比例、
+正向反馈、成长打卡、完成计划和推荐正反馈。结果只用于让用户回顾哪些方法对自己有帮助，
+不自动生成诊断标签。
+
+### 20.10 智能运维中心
+
+管理端新增统一运维接口，均要求 `admin` 或 `super_admin`；记忆正文审计、运行时开关、
+冲突处理和通知重试要求 `super_admin`：
+
+```http
+GET   /admin/operations/system
+GET   /admin/operations/flags
+PATCH /admin/operations/flags/{key}
+GET   /admin/operations/config-audits
+POST  /admin/operations/config-audits/{audit_id}/rollback
+GET   /admin/operations/memory-quality
+GET   /admin/operations/memory-vector-check
+POST  /admin/operations/memory-conflicts/batch-resolve
+GET   /admin/operations/notification-quality
+POST  /admin/operations/notifications/{notification_id}/retry
+GET   /admin/operations/crisis-quality
+GET   /admin/operations/rag-quality
+POST  /admin/operations/rag-sources/{source_id}/quarantine
+GET   /admin/operations/announcements
+POST  /admin/operations/announcements
+GET   /ab-testing/experiments/{experiment_id}/insights
+POST  /care/notifications/{notification_id}/click
+```
+
+运行时开关包括维护模式、RAG、A/B、记忆提取和主动通知。每次变更必须提交原因，并写入
+`runtime_config_audits`。维护模式、RAG、记忆提取和 A/B 开关会进入真实聊天链路，
+不是只读展示。
+
+查看某用户记忆正文时，必须同时提供 `user_id`、`include_content=true` 和至少 10 个
+字符的审计原因。普通聚合接口默认只返回数量、类型、时间、冲突和有效期信息。
+
+主动关怀设置：
+
+```http
+GET  /care/settings
+POST /care/settings
+POST /care/pause
+
+{
+  "enabled": true,
+  "growth_reminders_enabled": true,
+  "weekly_review_enabled": false,
+  "quiet_start": "22:00",
+  "quiet_end": "08:00",
+  "daily_limit": 2
+}
+```
+
+三个分类开关分别控制主动关怀、成长计划提醒和周回顾提醒。`POST /care/pause`
+接收 `{ "minutes": 60 }` 暂停 1 小时、`1440` 暂停今天，或 `0` 恢复默认；
+暂停期间待发送关怀任务和成长提醒会推迟到恢复时间，并继续遵守免打扰和频率限制。
+
+Web Push：
+
+```http
+GET    /care/push/config
+POST   /care/push/subscriptions
+DELETE /care/push/subscriptions/{subscription_id}
+```
+
+服务端必须在 `WEB_PUSH_VAPID_PUBLIC_KEY`、`WEB_PUSH_VAPID_PRIVATE_KEY` 和
+`WEB_PUSH_SUBJECT` 配置后启用浏览器系统通知。订阅绑定当前用户，推送仅用于
+已经通过的成长提醒和主动关怀任务。
+
+应用锁：
+
+```http
+GET  /personal/app-lock/status
+PUT  /personal/app-lock/config
+POST /personal/app-lock/verify
+```
+
+应用锁是当前设备的页面访问保护，不等同于账号 MFA。PIN 使用后端密码哈希保存；
+设备 WebAuthn 生物识别凭据仅保存在浏览器本地。启用应用锁必须先设置 PIN，
+修改 PIN 或关闭应用锁时必须提供正确的 `current_pin`。
+
+加密备份与恢复：
+
+```http
+POST /personal/backup/export
+POST /personal/backup/restore
+
+{
+  "password": "至少 8 位的备份密码",
+  "backup": {}
+}
+```
+
+导出接口返回 PBKDF2-HMAC-SHA256（260,000 次）派生密钥并使用 AES-GCM 加密的
+JSON 信封。恢复接口先验证格式、认证标签和密码，再在一个用户范围内恢复数据；
+不会恢复或覆盖账号密码、JWT、应用锁 PIN 和生物识别凭据。错误密码、被篡改文件
+或跨用户 ID 冲突都有安全降级处理。
+
+---
+
+## 管理端游标分页
+
+用户、支持工单、双人审批、后台任务和外部通知列表统一使用游标分页。首次请求不传
+`cursor`，后续把响应中的 `next_cursor` 原样传回。
+
+```http
+GET /admin/users?page_size=20&cursor=...
+GET /admin/operations/support-cases?status=open&page_size=20
+GET /admin/operations/approvals?status=pending&page_size=20
+GET /admin/operations/background-tasks?status=retry_pending&page_size=20
+GET /admin/notifications?status=failed&page_size=20
+```
+
+响应同时保留旧列表字段和统一的 `items`：
+
+```json
+{
+  "users": [],
+  "items": [],
+  "total": 137,
+  "next_cursor": "MTM3",
+  "has_more": true,
+  "page_size": 20
+}
+```
+
+`total` 是应用筛选条件后的总数，不受当前游标影响。游标只能由服务端生成，不能
+把任意数据库 ID 直接传入。
+
+后台任务可通过以下接口手动重试。只有 `failed` 或 `retry_pending` 状态可以重试：
+
+```http
+POST /admin/operations/background-tasks/{task_id}/retry
+```
+
+通知失败重试会创建持久后台任务，不再依赖单个 HTTP 请求执行。自动调度使用数据库
+租约和原子任务领取，多 worker 不会重复执行同一任务。
+
+---
+
+## 超级管理员重置用户密码
+
+只有 `super_admin` 可以为普通用户或管理员生成临时密码。不能通过该接口重置当前
+账号或其他超级管理员。
+
+```http
+POST /admin/users/{user_id}/reset-password
+GET  /admin/users/{user_id}/reset-password
+```
+
+首次调用会：
+
+- 生成满足复杂度要求的随机临时密码。
+- 立即更新用户的 `scrypt` 密码哈希。
+- 使用服务端密钥加密临时密码，保存到 `admin_password_reset_secrets`。
+
+密码重置只修改登录密码，不会注销账号，也不会提升 `auth_epoch` 或撤销现有
+Refresh Token。已有会话历史、用户配置、长期记忆和当前登录状态保持不变。
+
+`POST` 直接返回新临时密码；`GET` 只允许超级管理员再次查看尚未被用户修改的临时
+密码，并返回 `Cache-Control: no-store`。用户通过找回密码流程修改密码后，临时凭据
+会自动删除，之后 `GET` 返回 `pending: false`。
+
+加密密钥优先级为 `ADMIN_RESET_ENCRYPTION_KEY`、`DATA_ENCRYPTION_KEY`、
+`JWT_SECRET_KEY`。生产环境建议单独配置 `ADMIN_RESET_ENCRYPTION_KEY`；密钥变更后，
+旧临时密码无法解密，需要重新重置。
+
+---
+
+## 忘记密码与修改密码
+
+未登录用户可通过账号、邮箱或手机号发起找回密码：
+
+```http
+POST /auth/password-reset/request
+{
+  "account": "admin"
+}
+
+POST /auth/password-reset/confirm
+{
+  "token": "邮件或短信中的重置令牌",
+  "new_password": "至少 8 位的新密码"
+}
+```
+
+已登录用户可在“个人安全 -> 登录密码”修改密码：
+
+```http
+POST /auth/change-password
+{
+  "current_password": "当前密码",
+  "new_password": "新密码"
+}
+```
+
+修改密码只更新认证凭据，不删除会话、消息、记忆、个性化配置或其他业务数据，
+也不会让当前页面退出登录。用户完成找回密码或主动改密后，管理员此前生成且可查看的
+临时密码记录会自动删除。
 
 ---
 

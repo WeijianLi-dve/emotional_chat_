@@ -82,7 +82,8 @@ class VectorDBConfig:
     collection_name: str = "emotional_memories"
     chunk_size: int = 500
     chunk_overlap: int = 50
-    embedding_model: str = "text-embedding-v1"
+    embedding_provider: str = "local"
+    embedding_model: str = "BAAI/bge-small-zh-v1.5"
 
 
 @dataclass
@@ -110,7 +111,7 @@ class LoggingConfig:
 @dataclass
 class SecurityConfig:
     """安全配置"""
-    secret_key: str = "your-secret-key-here"
+    secret_key: str = ""
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     cors_origins: list = field(default_factory=lambda: ["*"])
@@ -121,7 +122,7 @@ class SecurityConfig:
 @dataclass
 class APIConfig:
     """API配置"""
-    title: str = "心语情感陪伴机器人 API"
+    title: str = "心屿情感陪伴机器人 API"
     description: str = "基于LangChain和记忆系统的情感支持聊天机器人"
     version: str = "3.0.0"
     docs_url: str = "/docs"
@@ -137,7 +138,7 @@ class Config:
     """主配置类"""
     # 环境配置
     environment: Environment = Environment.DEVELOPMENT
-    debug: bool = True
+    debug: bool = False
     
     # 子配置
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
@@ -206,8 +207,10 @@ class Config:
         if self.database.password is None:
             print("Warning: Database password is not set")
         
-        if self.security.secret_key == "your-secret-key-here":
-            print("Warning: Using default secret key, change it in production")
+        if not self.security.secret_key:
+            if self.is_production():
+                raise ValueError("SECRET_KEY is required in production")
+            print("Warning: SECRET_KEY is not set")
     
     def _setup_directories(self):
         """创建必要的目录"""

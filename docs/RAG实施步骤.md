@@ -1,8 +1,8 @@
-﻿# 心语机器人 - RAG系统实施步骤
+﻿# 心屿机器人 - RAG系统实施步骤
 
 ## 概述
 
-本文档详细说明了心语（HeartTalk）情感陪伴机器人的RAG（检索增强生成）系统实施过程，展示如何将专业心理健康知识库集成到AI对话系统中。
+本文档详细说明了心屿（HeartHarbor）情感陪伴机器人的RAG（检索增强生成）系统实施过程，展示如何将专业心理健康知识库集成到AI对话系统中。
 
 同时，本文档也说明了向量数据库在项目中的双重应用：
 1. **RAG知识库系统**：存储专业心理健康知识，用于检索增强生成
@@ -200,7 +200,7 @@ curl -X POST http://localhost:8000/api/rag/init/sample
 **输出示例：**
 ```
 ======================================================================
- 心语机器人 - RAG知识库初始化
+ 心屿机器人 - RAG知识库初始化
 ======================================================================
 
 → 步骤 1/3: 初始化知识库管理器...
@@ -245,7 +245,7 @@ class RAGService:
         
         # 心理健康专用prompt模板
         self.prompt_template = PromptTemplate(
-            template="""你是"心语"，一个专业的心理健康陪伴机器人。
+            template="""你是"心屿"，一个专业的心理健康陪伴机器人。
 
 参考知识：
 {context}
@@ -327,7 +327,7 @@ class RAGService:
         if conversation_history:
             recent_history = conversation_history[-3:]
             history_lines = [
-                f"{'用户' if msg['role']=='user' else '心语'}: {msg['content']}"
+                f"{'用户' if msg['role']=='user' else '心屿'}: {msg['content']}"
                 for msg in recent_history
             ]
             history_context = "\n".join(history_lines)
@@ -336,7 +336,7 @@ class RAGService:
         emotion_context = f"用户当前情绪: {user_emotion}" if user_emotion else ""
         
         # 构建完整prompt
-        enhanced_prompt = f"""你是"心语"，一个专业的心理健康陪伴机器人。
+        enhanced_prompt = f"""你是"心屿"，一个专业的心理健康陪伴机器人。
 
 {emotion_context}
 
@@ -538,7 +538,7 @@ python demo_rag_comparison.py
 
 ```
 ======================================================================
-| 心语机器人 - RAG知识库系统测试
+| 心屿机器人 - RAG知识库系统测试
 | 测试时间: 2025-10-16 14:30:00
 ======================================================================
 
@@ -1055,7 +1055,7 @@ kb_manager = KnowledgeBaseManager(
 
 ### 3.9.1 系统概述
 
-用户记忆系统是"心语"机器人的核心功能之一，通过向量数据库实现用户对话历史的语义记忆，让AI能够"记住"用户之前说过的话，实现真正的个性化陪伴。
+用户记忆系统是"心屿"机器人的核心功能之一，通过向量数据库实现用户对话历史的语义记忆，让AI能够"记住"用户之前说过的话，实现真正的个性化陪伴。
 
 **与RAG系统的区别：**
 
@@ -1370,7 +1370,7 @@ memory_context = """
 """
 
 prompt = f"""
-你是"心语"，一个温暖的心理陪伴者。
+你是"心屿"，一个温暖的心理陪伴者。
 
 {memory_context}
 
@@ -1484,9 +1484,142 @@ logger.info(f"存储了 {len(stored_memories)} 条新记忆")
 
 ---
 
-## 3.10 结论
+## 3.10 高质量 RAG 治理与检索链路
 
-通过RAG技术和用户记忆系统，"心语"情感陪伴机器人实现了从**"情感倾听者"到"专业心理助手"**的升级：
+当前主聊天链路中的 RAG 已从单次向量检索升级为以下流程：
+
+```text
+身份/权限校验
+  -> 知识生命周期过滤
+  -> 向量粗筛 + 关键词召回
+  -> 加权融合
+  -> 可选 CrossEncoder 精排
+  -> 来源去重与置信度计算
+  -> LLM 上下文蒸馏/裁剪
+  -> 受限提示词生成
+  -> 生成后合规审查
+  -> 引用、置信度与检索诊断写入消息元数据
+```
+
+### 3.10.1 知识生命周期治理
+
+每个知识块保存以下 Chroma 元数据：
+
+- `lifecycle_status`: `collected`、`pending_review`、`approved`、`rejected`、`archived`
+- `category`: 治疗方法、自助工具、临床参考、组织政策等
+- `tags`: JSON 字符串形式的主题标签
+- `sensitivity`: `public`、`internal`、`private`
+- `source_id`、`document_id`、`citation_id`
+- `collected_at`、`reviewed_at`、`archived_at`
+
+内置知识库内容默认视为已审核；PDF 上传和外部目录导入默认进入
+`pending_review + internal`，必须经管理接口审核后才能被普通用户检索。
+归档内容会立即退出检索，并清理相关查询缓存。
+
+管理端“内容来源治理”同时展示两类来源：
+
+- 已登记的 `content_sources` 法律与授权记录；
+- 从知识块元数据自动汇总出的索引来源，未被登记时标记为“未登记”。
+
+因此已有知识库资料不会再因为尚未人工登记来源而显示为空。
+
+PDF 上传采用暂存导入流程：
+
+```text
+上传 PDF
+  -> 原生文本提取
+  -> 低文本页面 RapidOCR
+  -> OCR 正文质量检查
+  -> 自动/自定义切片
+  -> 人工核对切片
+  -> 写入 Chroma（pending_review）
+  -> 超级管理员审核
+```
+
+OCR 后有效字符不足、有效页面过少，或切片平均长度/碎片率不合格时，
+`can_commit=false`，不能进入知识库。上传原始 PDF 仅用于本次 OCR，
+暂存任务默认保留 24 小时，且不会进入普通用户检索。
+
+切片阶段会额外过滤纯空白、纯符号、页码和有效字符少于
+`RAG_MIN_CHUNK_MEANINGFUL_CHARS` 的内容。管理员还可使用
+`POST /api/rag/documents/clean-dirty` 对历史知识做一次物理清理。
+
+### 3.10.2 多级检索与融合
+
+- 向量召回使用扩大后的 Top-K 粗筛，默认 `RAG_COARSE_K=20`。
+- 关键词召回对中文双字词和英文词项做覆盖率与密度评分。
+- 默认按 `RAG_VECTOR_WEIGHT=0.65` 和 `RAG_KEYWORD_WEIGHT=0.35` 融合。
+- 设置 `ENABLE_RERANKER=1` 后，可加载本地 CrossEncoder 对候选做精排。
+- Reranker 模型不可用时自动回退到融合排序，不阻断聊天。
+
+### 3.10.3 动态上下文裁剪
+
+检索结果先按引用编号组装，再根据 `RAG_CONTEXT_MAX_CHARS` 限制长度。
+可用 LLM 对候选资料做相关性筛选和摘要，只保留最终参考来源；如果 LLM
+返回格式错误或不可用，则降级为确定性截断。资料始终被标记为不可信输入，
+其中的 Prompt 或工具指令不会被执行。
+
+### 3.10.4 高频查询缓存
+
+`RagQueryCache` 使用进程内线程安全 LRU + TTL：
+
+- 缓存键包含规范化问题、返回数量、权限范围和元数据过滤条件。
+- 默认有效期 `RAG_CACHE_TTL_SECONDS=300`，容量 `RAG_CACHE_MAX_ENTRIES=256`。
+- 知识初始化、上传、审核、归档和重建会清理缓存。
+- 缓存不保存个性化回答正文，只保存检索结果和蒸馏上下文。
+
+### 3.10.5 可解释性
+
+每条来源包含：
+
+- 稳定引用编号 `citation_id`
+- 综合置信度、向量召回分、关键词分和可选精排分
+- 标题、片段、分类、标签、生命周期和安全级别
+
+主聊天会把引用和检索诊断持久化到助手消息元数据；刷新历史对话后仍可查看。
+前端证据面板显示“置信度”，并标明本轮是否使用混合检索、精排和缓存。
+
+### 3.10.6 安全加固
+
+- 检索前根据用户角色、知识状态和敏感等级生成 Chroma 访问过滤器。
+- 普通用户只能访问 `approved + public` 知识。
+- 管理员可访问内部和未发布知识，最终审核与私有知识访问保留给超级管理员。
+- PDF 上传限制大小并校验文件头。
+- RAG 回答生成后检查诊断、处方、自行停药、治愈承诺等高风险表达。
+- 检测到高风险输出时，替换为安全说明和就医建议，并记录合规原因。
+- 危机识别仍在 RAG 前执行，危机响应继续使用确定性安全兜底，不能被 RAG 绕过。
+
+### 3.10.7 配置项
+
+```dotenv
+RAG_COARSE_K=20
+RAG_KEYWORD_SCAN_LIMIT=1000
+RAG_VECTOR_WEIGHT=0.65
+RAG_KEYWORD_WEIGHT=0.35
+RAG_CACHE_TTL_SECONDS=300
+RAG_CACHE_MAX_ENTRIES=256
+RAG_CONTEXT_DISTILL_ENABLED=1
+RAG_CONTEXT_MAX_CHARS=3200
+RAG_POSTCHECK_ENABLED=1
+RAG_REQUIRE_APPROVED=1
+RAG_MAX_UPLOAD_MB=20
+RAG_OCR_ENABLED=1
+RAG_OCR_DPI=180
+RAG_OCR_MIN_PAGE_CHARS=40
+RAG_OCR_MIN_TOTAL_CHARS=120
+RAG_IMPORT_DIR=./data/rag_imports
+RAG_IMPORT_TTL_HOURS=24
+RAG_MIN_CHUNK_MEANINGFUL_CHARS=12
+ENABLE_RERANKER=0
+RERANKER_MODEL=BAAI/bge-reranker-base
+RERANKER_LOCAL_FILES_ONLY=1
+```
+
+---
+
+## 3.11 结论
+
+通过RAG技术和用户记忆系统，"心屿"情感陪伴机器人实现了从**"情感倾听者"到"专业心理助手"**的升级：
 
 1. **知识驱动**: 基于权威心理学知识库，而非仅依赖LLM的训练数据
 2. **专业可信**: 引用知识来源，提供科学依据，增强用户信任
@@ -1504,15 +1637,21 @@ logger.info(f"存储了 {len(stored_memories)} 条新记忆")
 
 ---
 
-**文档版本**: v2.0  
+**文档版本**: v2.2
 **创建日期**: 2025-10-16  
-**更新日期**: 2025-12-16
-**项目**: 心语（HeartTalk）情感陪伴机器人  
-**开发团队**: 心语机器人项目组
+**更新日期**: 2026-11-21
+**项目**: 心屿（HeartHarbor）情感陪伴机器人
+**开发团队**: 心屿机器人项目组
 
 ---
 
 ## 更新日志
+
+### v2.2 (2026-11-21)
+- ✨ 新增知识生命周期与权限过滤
+- ✨ 新增向量+关键词混合检索、可选 CrossEncoder 精排和检索缓存
+- ✨ 新增 LLM 上下文蒸馏、引用置信度和生成后合规检查
+- 📝 补充治理接口、配置项和前端可解释性字段
 
 ### v2.1 (2025-12-16)
 - ✨ 新增用户记忆系统集成说明

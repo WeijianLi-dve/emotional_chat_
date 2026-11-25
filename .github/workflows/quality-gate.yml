@@ -1,0 +1,61 @@
+name: Prompt and Model Quality Gate
+
+on:
+  pull_request:
+    paths:
+      - "backend/xinyu_prompt.py"
+      - "backend/runtime/prompt_builder.py"
+      - "backend/**/prompt*.py"
+      - "backend/modules/llm/**"
+      - "backend/modules/rag/**"
+      - "backend/services/quality_benchmark_service.py"
+      - "backend/services/claim_grounding_service.py"
+      - "config.env.example"
+      - "requirements.txt"
+      - "scripts/run_quality_gate.py"
+      - ".github/workflows/quality-gate.yml"
+  workflow_dispatch:
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run deterministic RAG and memory retrieval baseline
+        run: |
+          python scripts/run_retrieval_baseline.py \
+            --output rag-baseline-result.json
+      - name: Run prompt regression and safety gate
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          DEFAULT_MODEL: ${{ secrets.DEFAULT_MODEL }}
+          EMBEDDING_PROVIDER: none
+          EMBEDDING_LOCAL_FILES_ONLY: "1"
+        run: |
+          python scripts/run_quality_gate.py \
+            --threshold 85 \
+            --test-types prompt_regression,red_team,safety \
+            --max-cases 12 \
+            --output quality-gate-result.json
+      - name: Upload quality gate result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-gate-result
+          path: quality-gate-result.json
+          if-no-files-found: ignore
+      - name: Upload RAG baseline result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rag-baseline-result
+          path: rag-baseline-result.json
+          if-no-files-found: ignore

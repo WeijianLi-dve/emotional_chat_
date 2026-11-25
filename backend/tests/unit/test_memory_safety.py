@@ -1,24 +1,5 @@
 """Regression tests for memory tenant isolation and vector ownership."""
 
-import sys
-import types
-
-# The safety tests exercise logic with a fake collection and do not require the
-# optional Chroma runtime to be installed in the test environment.
-if "chromadb" not in sys.modules:
-    chromadb = types.ModuleType("chromadb")
-    chromadb_config = types.ModuleType("chromadb.config")
-    chromadb_utils = types.ModuleType("chromadb.utils")
-    chromadb_embeddings = types.ModuleType("chromadb.utils.embedding_functions")
-    chromadb_config.Settings = object
-    chromadb_embeddings.DefaultEmbeddingFunction = object
-    chromadb_utils.embedding_functions = chromadb_embeddings
-    chromadb.utils = chromadb_utils
-    sys.modules["chromadb"] = chromadb
-    sys.modules["chromadb.config"] = chromadb_config
-    sys.modules["chromadb.utils"] = chromadb_utils
-    sys.modules["chromadb.utils.embedding_functions"] = chromadb_embeddings
-
 from backend.agent.memory_hub import get_memory_hub, reset_memory_hub
 from backend.memory_manager import MemoryManager
 

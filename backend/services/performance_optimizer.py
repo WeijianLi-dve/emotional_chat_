@@ -10,13 +10,83 @@ import json
 import time
 from typing import Dict, List, Optional, Any, AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
-import redis
 from functools import wraps
 import logging
+from fnmatch import fnmatch
+
+try:
+    import redis
+except ImportError:
+    redis = None
 
 from backend.logging_config import get_logger
 
 logger = get_logger(__name__)
+
+
+class InMemoryRedis:
+    """Small Redis-compatible fallback used when Redis is optional/unavailable."""
+
+    def __init__(self):
+        self.values = {}
+        self.expires = {}
+        self.hits = 0
+        self.misses = 0
+
+    def _expire_if_needed(self, key):
+        expires_at = self.expires.get(key)
+        if expires_at is not None and expires_at <= time.time():
+            self.values.pop(key, None)
+            self.expires.pop(key, None)
+
+    def get(self, key):
+        self._expire_if_needed(key)
+        if key in self.values:
+            self.hits += 1
+            return self.values[key]
+        self.misses += 1
+        return None
+
+    def setex(self, key, ttl, value):
+        self.values[key] = value
+        self.expires[key] = time.time() + ttl
+        return True
+
+    def set(self, key, value, ex=None):
+        self.values[key] = value
+        if ex:
+            self.expires[key] = time.time() + ex
+        return True
+
+    def delete(self, *keys):
+        deleted = 0
+        for key in keys:
+            if key in self.values:
+                deleted += 1
+                self.values.pop(key, None)
+                self.expires.pop(key, None)
+        return deleted
+
+    def keys(self, pattern="*"):
+        for key in list(self.values):
+            self._expire_if_needed(key)
+        return [key for key in self.values if fnmatch(key, pattern)]
+
+    def dbsize(self):
+        return len(self.keys("*"))
+
+    def ping(self):
+        return True
+
+    def info(self):
+        total = self.hits + self.misses
+        return {
+            "connected_clients": 1,
+            "used_memory_human": f"{len(self.values)} in-memory entries",
+            "keyspace_hits": self.hits,
+            "keyspace_misses": self.misses,
+            "hit_rate": (self.hits / total * 100) if total else 0.0,
+        }
 
 
 class PerformanceOptimizer:
@@ -29,7 +99,12 @@ class PerformanceOptimizer:
         Args:
             redis_url: Redis连接URL
         """
-        self.redis_client = redis.from_url(redis_url, decode_responses=True)
+        self.redis_client = (
+            redis.from_url(redis_url, decode_responses=True)
+            if redis is not None
+            else InMemoryRedis()
+        )
+        self.cache_backend = "redis" if redis is not None else "memory"
         self.thread_pool = ThreadPoolExecutor(max_workers=10)
         self.cache_ttl = 3600  # 缓存1小时
         

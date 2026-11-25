@@ -40,7 +40,7 @@ class TestConfig:
         """测试配置创建"""
         config = Config()
         assert config.environment == Environment.DEVELOPMENT
-        assert config.debug is True
+        assert config.debug is False
         assert config.api.port == 8000
     
     def test_config_environment_validation(self):

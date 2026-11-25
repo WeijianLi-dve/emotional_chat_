@@ -14,7 +14,12 @@ from .core.chunking_strategies import (
 )
 from .core.chunking_selector import ChunkingStrategySelector
 from .services.rag_service import RAGService, RAGIntegrationService
-from .models.rag_models import RAGRequest, RAGResponse, KnowledgeSearchRequest
+from .models.rag_models import (
+    KnowledgeReviewRequest,
+    KnowledgeSearchRequest,
+    RAGRequest,
+    RAGResponse,
+)
 from .routers.rag_router import router as rag_router
 
 __all__ = [
@@ -30,7 +35,8 @@ __all__ = [
     "RAGService",
     "RAGIntegrationService",
     "RAGRequest",
-    "RAGResponse", 
+    "RAGResponse",
+    "KnowledgeReviewRequest",
     "KnowledgeSearchRequest",
     "rag_router"
 ]

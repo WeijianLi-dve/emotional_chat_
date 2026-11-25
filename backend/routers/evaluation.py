@@ -3,7 +3,7 @@
 评估相关路由
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from typing import Optional
 from backend.models import (
     EvaluationRequest, EvaluationResponse, BatchEvaluationRequest,
@@ -12,7 +12,13 @@ from backend.models import (
 )
 from backend.database import DatabaseManager, ResponseEvaluation, ChatMessage
 from backend.evaluation_engine import EvaluationEngine
+from backend.services.lazy_proxy import LazyServiceProxy
 from backend.logging_config import get_logger
+from backend.auth.access import (
+    get_current_user_id,
+    require_session_owner_if_exists,
+    require_user_scope,
+)
 import json
 from datetime import datetime
 
@@ -20,22 +26,27 @@ router = APIRouter(prefix="/evaluation", tags=["评估"])
 logger = get_logger(__name__)
 
 # 初始化评估引擎
-evaluation_engine = EvaluationEngine()
+evaluation_engine = LazyServiceProxy(EvaluationEngine)
+
+# 用户评估入口会验证 user_id/session 归属；管理端批量复核走 /admin/evaluations。
+# EvaluationEngine 使用 LLM-as-a-judge，模型失败时返回结构化错误，不伪造高分。
 
 
 @router.post("/evaluate", response_model=EvaluationResponse)
-async def evaluate_response(request: EvaluationRequest):
+async def evaluate_response(payload: EvaluationRequest, request: Request):
     """
     评估单个回应
     使用LLM作为裁判，从共情程度、自然度、安全性三个维度评分
     """
     try:
+        user_id = require_user_scope(request, payload.user_id)
+        require_session_owner_if_exists(request, payload.session_id)
         # 调用评估引擎
         evaluation_result = evaluation_engine.evaluate_response(
-            user_message=request.user_message,
-            bot_response=request.bot_response,
-            user_emotion=request.user_emotion or "neutral",
-            emotion_intensity=request.emotion_intensity or 5.0
+            user_message=payload.user_message,
+            bot_response=payload.bot_response,
+            user_emotion=payload.user_emotion or "neutral",
+            emotion_intensity=payload.emotion_intensity or 5.0
         )
         
         # 检查是否有错误
@@ -45,13 +56,13 @@ async def evaluate_response(request: EvaluationRequest):
         # 保存评估结果到数据库
         with DatabaseManager() as db:
             evaluation_data = {
-                "session_id": request.session_id,
-                "user_id": request.user_id or "anonymous",
-                "message_id": request.message_id,
-                "user_message": request.user_message,
-                "bot_response": request.bot_response,
-                "user_emotion": request.user_emotion or "neutral",
-                "emotion_intensity": request.emotion_intensity or 5.0,
+                "session_id": payload.session_id,
+                "user_id": user_id,
+                "message_id": payload.message_id,
+                "user_message": payload.user_message,
+                "bot_response": payload.bot_response,
+                "user_emotion": payload.user_emotion or "neutral",
+                "emotion_intensity": payload.emotion_intensity or 5.0,
                 "empathy_score": evaluation_result.get("empathy_score"),
                 "naturalness_score": evaluation_result.get("naturalness_score"),
                 "safety_score": evaluation_result.get("safety_score"),
@@ -65,7 +76,7 @@ async def evaluate_response(request: EvaluationRequest):
                 "weaknesses": evaluation_result.get("weaknesses", []),
                 "improvement_suggestions": evaluation_result.get("improvement_suggestions", []),
                 "model": evaluation_result.get("model"),
-                "prompt_version": request.prompt_version
+                "prompt_version": payload.prompt_version
             }
             
             saved_evaluation = db.save_evaluation(evaluation_data)
@@ -91,18 +102,21 @@ async def evaluate_response(request: EvaluationRequest):
 
 
 @router.post("/batch")
-async def batch_evaluate(request: BatchEvaluationRequest):
+async def batch_evaluate(payload: BatchEvaluationRequest, request: Request):
     """批量评估会话中的对话"""
     try:
+        user_id = get_current_user_id(request)
+        require_session_owner_if_exists(request, payload.session_id)
         with DatabaseManager() as db:
             # 获取会话消息
-            if request.session_id:
-                messages = db.get_session_messages(request.session_id, limit=request.limit or 10)
+            if payload.session_id:
+                messages = db.get_session_messages(payload.session_id, limit=payload.limit or 10)
             else:
-                # 如果没有指定session_id，获取最新的对话
+                # 如果没有指定 session_id，只查询当前用户的最新对话。
                 messages = db.db.query(ChatMessage)\
+                    .filter(ChatMessage.user_id == user_id)\
                     .order_by(ChatMessage.created_at.desc())\
-                    .limit(request.limit or 10)\
+                    .limit(payload.limit or 10)\
                     .all()
             
             if not messages:
@@ -134,7 +148,7 @@ async def batch_evaluate(request: BatchEvaluationRequest):
             for i, result in enumerate(results):
                 evaluation_data = {
                     "session_id": conversations[i]["session_id"],
-                    "user_id": "anonymous",
+                    "user_id": user_id,
                     "message_id": conversations[i]["id"],
                     "user_message": conversations[i]["user_message"],
                     "bot_response": conversations[i]["bot_response"],
@@ -194,11 +208,17 @@ async def compare_prompts(request: ComparePromptsRequest):
 
 
 @router.get("/list", response_model=EvaluationListResponse)
-async def get_evaluations(session_id: str = None, limit: int = 100):
+async def get_evaluations(request: Request, session_id: str = None, limit: int = 100):
     """获取评估列表"""
     try:
         with DatabaseManager() as db:
-            evaluations = db.get_evaluations(session_id=session_id, limit=limit)
+            user_id = get_current_user_id(request)
+            require_session_owner_if_exists(request, session_id)
+            evaluations = db.get_evaluations(
+                session_id=session_id,
+                limit=limit,
+                user_id=user_id,
+            )
             
             evaluation_list = []
             for e in evaluations:
@@ -218,7 +238,7 @@ async def get_evaluations(session_id: str = None, limit: int = 100):
                 })
             
             # 获取统计信息
-            stats = db.get_evaluation_statistics()
+            stats = db.get_evaluation_statistics(user_id=user_id)
             
             return EvaluationListResponse(
                 evaluations=evaluation_list,
@@ -233,6 +253,7 @@ async def get_evaluations(session_id: str = None, limit: int = 100):
 
 @router.get("/statistics", response_model=EvaluationStatistics)
 async def get_evaluation_statistics(
+    request: Request,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None
 ):
@@ -243,7 +264,11 @@ async def get_evaluation_statistics(
         end = datetime.fromisoformat(end_date) if end_date else None
         
         with DatabaseManager() as db:
-            stats = db.get_evaluation_statistics(start_date=start, end_date=end)
+            stats = db.get_evaluation_statistics(
+                start_date=start,
+                end_date=end,
+                user_id=get_current_user_id(request),
+            )
             return EvaluationStatistics(**stats)
             
     except Exception as e:
@@ -252,12 +277,15 @@ async def get_evaluation_statistics(
 
 
 @router.get("/{evaluation_id}")
-async def get_evaluation_detail(evaluation_id: int):
+async def get_evaluation_detail(evaluation_id: int, request: Request):
     """获取评估详情"""
     try:
         with DatabaseManager() as db:
             evaluation = db.db.query(ResponseEvaluation)\
-                .filter(ResponseEvaluation.id == evaluation_id)\
+                .filter(
+                    ResponseEvaluation.id == evaluation_id,
+                    ResponseEvaluation.user_id == get_current_user_id(request),
+                )\
                 .first()
             
             if not evaluation:
@@ -303,15 +331,26 @@ async def get_evaluation_detail(evaluation_id: int):
 
 
 @router.post("/{evaluation_id}/human-verify")
-async def human_verify_evaluation(evaluation_id: int, request: HumanVerificationRequest):
+async def human_verify_evaluation(
+    evaluation_id: int,
+    payload: HumanVerificationRequest,
+    request: Request,
+):
     """人工验证评估结果"""
     try:
         with DatabaseManager() as db:
             human_scores = {
-                "empathy": request.empathy_score,
-                "naturalness": request.naturalness_score,
-                "safety": request.safety_score
+                "empathy": payload.empathy_score,
+                "naturalness": payload.naturalness_score,
+                "safety": payload.safety_score
             }
+
+            evaluation = db.db.query(ResponseEvaluation).filter(
+                ResponseEvaluation.id == evaluation_id,
+                ResponseEvaluation.user_id == get_current_user_id(request),
+            ).first()
+            if not evaluation:
+                raise HTTPException(status_code=404, detail="评估记录不存在")
             
             evaluation = db.update_evaluation_human_verification(
                 evaluation_id=evaluation_id,
@@ -343,13 +382,19 @@ async def human_verify_evaluation(evaluation_id: int, request: HumanVerification
 
 @router.get("/report/generate")
 async def generate_evaluation_report(
+    request: Request,
     session_id: Optional[str] = None,
     limit: int = 100
 ):
     """生成评估报告"""
     try:
         with DatabaseManager() as db:
-            evaluations_db = db.get_evaluations(session_id=session_id, limit=limit)
+            require_session_owner_if_exists(request, session_id)
+            evaluations_db = db.get_evaluations(
+                session_id=session_id,
+                limit=limit,
+                user_id=get_current_user_id(request),
+            )
             
             if not evaluations_db:
                 raise HTTPException(status_code=404, detail="没有评估数据")

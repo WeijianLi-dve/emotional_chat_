@@ -6,7 +6,6 @@ import chromadb
 from chromadb.config import Settings
 import uuid
 import os
-import shutil
 from typing import List, Dict, Any, Optional
 from config import Config
 import logging
@@ -21,28 +20,7 @@ class VectorStore:
             allow_reset=True
         )
         
-        # 如果数据库目录存在但架构不匹配，删除并重建
         db_path = Config.CHROMA_PERSIST_DIRECTORY
-        if os.path.exists(db_path):
-            try:
-                # 尝试创建客户端，如果失败则删除旧数据库
-                test_client = chromadb.PersistentClient(
-                    path=db_path,
-                    settings=settings
-                )
-                # 尝试获取集合列表，如果失败说明架构不匹配
-                try:
-                    test_client.list_collections()
-                except Exception as e:
-                    logger.warning(f"ChromaDB 数据库架构不匹配，将删除并重建: {e}")
-                    shutil.rmtree(db_path)
-                    logger.info(f"已删除旧数据库目录: {db_path}")
-            except Exception as e:
-                logger.warning(f"ChromaDB 初始化失败，将删除并重建: {e}")
-                if os.path.exists(db_path):
-                    shutil.rmtree(db_path)
-                    logger.info(f"已删除旧数据库目录: {db_path}")
-        
         self.client = chromadb.PersistentClient(
             path=db_path,
             settings=settings
@@ -76,14 +54,19 @@ class VectorStore:
             )
         except Exception as e:
             logger.error(f"创建 ChromaDB 集合失败: {e}")
-            # 如果仍然失败，尝试重置数据库
-            if os.path.exists(db_path):
-                shutil.rmtree(db_path)
-                logger.info(f"已删除数据库目录，请重新启动服务: {db_path}")
             raise
     
-    def add_conversation(self, session_id: str, message: str, response: str, emotion: str = None):
+    def add_conversation(
+        self,
+        session_id: str,
+        user_id: str,
+        message: str,
+        response: str,
+        emotion: str = None,
+    ):
         """存储对话记录"""
+        if not user_id:
+            raise ValueError("user_id is required for conversation ownership")
         conversation_text = f"用户: {message}\n助手: {response}"
         if emotion:
             conversation_text += f"\n情感: {emotion}"
@@ -94,18 +77,31 @@ class VectorStore:
             documents=[conversation_text],
             metadatas=[{
                 "session_id": session_id,
+                "user_id": user_id,
                 "emotion": emotion or "neutral",
                 "timestamp": str(uuid.uuid4().time_low)
             }],
             ids=[doc_id]
         )
     
-    def search_similar_conversations(self, query: str, session_id: str = None, n_results: int = 5):
-        """搜索相似对话"""
+    def search_similar_conversations(
+        self,
+        query: str,
+        user_id: str,
+        session_id: str = None,
+        n_results: int = 5,
+    ):
+        """Search only conversations owned by the requesting user."""
+        if not user_id:
+            raise ValueError("user_id is required for conversation retrieval")
+        clauses = [{"user_id": user_id}]
+        if session_id:
+            clauses.append({"session_id": session_id})
+        where = clauses[0] if len(clauses) == 1 else {"$and": clauses}
         results = self.conversation_collection.query(
             query_texts=[query],
             n_results=n_results,
-            where={"session_id": session_id} if session_id else None
+            where=where,
         )
         return results
     
@@ -160,3 +156,26 @@ class VectorStore:
             limit=limit
         )
         return results
+
+    def delete_sessions(self, session_ids: List[str], user_id: str) -> int:
+        """Delete indexed conversation vectors for the supplied sessions."""
+        if not user_id:
+            raise ValueError("user_id is required for conversation deletion")
+        deleted = 0
+        for session_id in session_ids:
+            try:
+                existing = self.conversation_collection.get(
+                    where={
+                        "$and": [
+                            {"session_id": session_id},
+                            {"user_id": user_id},
+                        ]
+                    }
+                )
+                ids = list(existing.get("ids") or [])
+                if ids:
+                    self.conversation_collection.delete(ids=ids)
+                    deleted += len(ids)
+            except Exception as exc:
+                logger.warning("删除会话向量失败: %s", exc)
+        return deleted

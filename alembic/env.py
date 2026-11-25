@@ -16,15 +16,17 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # 导入配置和数据库模型
 from config import Config
-from backend.database import Base
+from backend.database import Base, DATABASE_URL as PROJECT_DATABASE_URL
 
 # 这是Alembic配置对象，提供了alembic.ini文件的访问
 config = context.config
 
 # 从config.py读取数据库URL，覆盖alembic.ini中的配置
-database_url = os.getenv("DATABASE_URL", 
-                        f"mysql+pymysql://{Config.MYSQL_USER}:{Config.MYSQL_PASSWORD}@{Config.MYSQL_HOST}:{Config.MYSQL_PORT}/{Config.MYSQL_DATABASE}")
-config.set_main_option("sqlalchemy.url", database_url)
+database_url = os.getenv("DATABASE_URL") or PROJECT_DATABASE_URL
+# ConfigParser interprets ``%`` as interpolation syntax. Percent-encoded
+# credentials (for example ``@`` as ``%40``) must be escaped before Alembic
+# receives the URL.
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # 解释Python日志配置文件
 if config.config_file_name is not None:

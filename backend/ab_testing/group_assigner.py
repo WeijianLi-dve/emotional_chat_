@@ -191,6 +191,11 @@ class GroupAssigner:
             self._cache.clear()
             logger.info("已清除所有分组缓存")
 
+    def remember_group(self, user_id: str, experiment_id: str, group: str) -> None:
+        """Cache a durable assignment returned by the database or Redis."""
+        if group:
+            self._cache[f"{experiment_id}:{user_id}"] = group
+
 
 # 全局实例（可选）
 _global_assigner: Optional[GroupAssigner] = None

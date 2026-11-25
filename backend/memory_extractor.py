@@ -5,7 +5,7 @@
 """
 
 from typing import Dict, List, Optional, Any
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import re
 
@@ -62,6 +62,10 @@ class MemoryExtractor:
         memories = self._deduplicate_and_rank(memories)
         
         return memories
+
+    @staticmethod
+    def _utc_now_iso() -> str:
+        return datetime.now(timezone.utc).isoformat()
     
     def _extract_by_rules(self, message: str, emotion: Optional[str] = None, 
                          intensity: Optional[float] = None) -> List[Dict[str, Any]]:
@@ -83,7 +87,7 @@ class MemoryExtractor:
                     "summary": self._summarize_event(message),
                     "emotion": emotion,
                     "intensity": intensity or 5.0,
-                    "timestamp": datetime.now().isoformat(),
+                    "timestamp": self._utc_now_iso(),
                     "importance": self._calculate_importance(message, emotion, intensity),
                     "extraction_method": "rule_based"
                 })
@@ -99,7 +103,7 @@ class MemoryExtractor:
                 "summary": self._summarize_relationship(message),
                 "emotion": emotion,
                 "intensity": intensity or 5.0,
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": self._utc_now_iso(),
                 "importance": self._calculate_importance(message, emotion, intensity),
                 "extraction_method": "rule_based"
             })
@@ -112,7 +116,7 @@ class MemoryExtractor:
                 "summary": f"用户表达了强烈的{emotion}情绪",
                 "emotion": emotion,
                 "intensity": intensity,
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": self._utc_now_iso(),
                 "importance": intensity / 10.0,  # 基于强度计算重要性
                 "extraction_method": "rule_based"
             })
@@ -130,7 +134,7 @@ class MemoryExtractor:
                     "summary": self._summarize_commitment(message),
                     "emotion": emotion,
                     "intensity": intensity or 5.0,
-                    "timestamp": datetime.now().isoformat(),
+                    "timestamp": self._utc_now_iso(),
                     "importance": 0.8,  # 承诺通常较重要
                     "extraction_method": "rule_based"
                 })
@@ -145,9 +149,23 @@ class MemoryExtractor:
                 "summary": self._summarize_concern(message),
                 "emotion": emotion,
                 "intensity": intensity or 6.0,
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": self._utc_now_iso(),
                 "importance": 0.7,
                 "extraction_method": "rule_based"
+            })
+
+        # 规则6: 只提取用户明确表达且带有具体主题的稳定兴趣。
+        # 普通书籍问答不会自动写入长期记忆，避免把一次性对话变成用户画像。
+        if self._is_stable_preference_message(message):
+            memories.append({
+                "type": "preference",
+                "content": message,
+                "summary": self._summarize_preference(message),
+                "emotion": emotion,
+                "intensity": intensity or 5.0,
+                "timestamp": self._utc_now_iso(),
+                "importance": 0.65,
+                "extraction_method": "rule_based",
             })
         
         return memories
@@ -221,7 +239,7 @@ class MemoryExtractor:
                     "summary": mem.get("summary", ""),
                     "emotion": emotion,
                     "intensity": intensity or 5.0,
-                    "timestamp": datetime.now().isoformat(),
+                    "timestamp": self._utc_now_iso(),
                     "importance": mem.get("importance", 0.5),
                     "extraction_method": "llm_based"
                 })
@@ -252,6 +270,23 @@ class MemoryExtractor:
         """生成担忧摘要"""
         words = message[:50]
         return f"用户担忧: {words}..."
+
+    @staticmethod
+    def _is_stable_preference_message(message: str) -> bool:
+        personal_pattern = (
+            r"我(?:最近|一直|平时|以前)?(?:很|挺|特别)?"
+            r"(?:喜欢|爱看|在读|读过|看过|想读|想学)"
+        )
+        interest_pattern = r"我对.{1,30}(?:感兴趣|着迷)"
+        topic_pattern = r"书|小说|作者|作品|电影|音乐|《|》|路遥"
+        return bool(
+            (re.search(personal_pattern, message) or re.search(interest_pattern, message))
+            and re.search(topic_pattern, message)
+        )
+
+    @staticmethod
+    def _summarize_preference(message: str) -> str:
+        return f"用户稳定兴趣: {message[:50]}"
     
     def _calculate_importance(self, message: str, emotion: Optional[str], 
                             intensity: Optional[float]) -> float:
@@ -316,6 +351,10 @@ class MemoryExtractor:
             "担心", "害怕", "焦虑", "压力"
         ]
         if any(keyword in user_message for keyword in important_keywords):
+            return True
+
+        # 明确表达具体主题的稳定兴趣，即使情绪强度不高也值得记忆。
+        if self._is_stable_preference_message(user_message):
             return True
         
         # 4. 消息较长且有一定情绪强度

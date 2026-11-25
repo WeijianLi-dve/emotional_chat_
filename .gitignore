@@ -1,10 +1,14 @@
 # Node modules
 frontend/node_modules/
+manage_frontend/node_modules/
 node_modules/
+manage_frontend/vite.config.js
+manage_frontend/vite.config.d.ts
 
 # Python
 __pycache__/
 *.py[cod]
+*.tsbuildinfo
 *$py.class
 *.so
 .Python
@@ -44,7 +48,14 @@ config.env
 # Logs
 *.log
 log/
+logs/
+backups/
 !log/.gitkeep
+.playwright-cli/
+test-results/
+playwright-report/
+output/
+tmp/
 
 # Database
 *.db

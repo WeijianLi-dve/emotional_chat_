@@ -12,6 +12,8 @@ from backend.routers.personalization import router as personalization_router
 # 模块化路由
 from backend.modules.rag.routers.rag_router import router as rag_router
 from backend.routers.agent import router as agent_router
+from backend.routers.safety import router as safety_router
+from backend.routers.privacy import router as privacy_router
 
 __all__ = [
     "chat_router",
@@ -22,5 +24,7 @@ __all__ = [
     "personalization_router",
     "rag_router",
     "agent_router",
+    "safety_router",
+    "privacy_router",
 ]
 

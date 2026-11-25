@@ -15,6 +15,14 @@ class KnowledgeSource(BaseModel):
     content: str = Field(..., description="知识内容")
     metadata: Dict[str, Any] = Field(..., description="元数据")
     relevance_score: Optional[float] = Field(None, description="相关度分数")
+    confidence: Optional[float] = Field(None, ge=0, le=1, description="融合置信度")
+    vector_score: Optional[float] = Field(None, ge=0, le=1, description="向量召回分数")
+    keyword_score: Optional[float] = Field(None, ge=0, le=1, description="关键词召回分数")
+    rerank_score: Optional[float] = Field(None, ge=0, le=1, description="交叉编码器精排分数")
+    citation_id: Optional[str] = Field(None, description="可解释引用编号")
+    category: Optional[str] = Field(None, description="知识分类")
+    tags: List[str] = Field(default_factory=list, description="知识标签")
+    lifecycle_status: Optional[str] = Field(None, description="知识生命周期状态")
 
 
 class DocumentInfo(BaseModel):
@@ -114,6 +122,8 @@ class KnowledgeBaseStats(BaseModel):
     last_updated: Optional[datetime] = Field(None, description="最后更新时间")
     embedding_model: str = Field(..., description="嵌入模型")
     collection_name: str = Field(..., description="集合名称")
+    lifecycle: Optional[Dict[str, Any]] = Field(None, description="知识生命周期统计")
+    retrieval_cache: Optional[Dict[str, Any]] = Field(None, description="检索缓存统计")
     
     class Config:
         json_encoders = {
@@ -134,7 +144,29 @@ class RAGConfig(BaseModel):
         "auto",
         description="分块策略: auto/recursive/structure/sentence/dialogue/small_big/parent_child"
     )
-    embedding_model: str = Field("text-embedding-v1", description="嵌入模型")
+    embedding_model: str = Field("BAAI/bge-small-zh-v1.5", description="嵌入模型")
+    coarse_k: int = Field(20, ge=3, le=100, description="向量粗筛数量")
+    cache_ttl_seconds: int = Field(300, ge=1, le=86400, description="检索缓存秒数")
+    context_max_chars: int = Field(3200, ge=600, le=16000, description="裁剪上下文上限")
+    postcheck_enabled: bool = Field(True, description="是否启用生成后合规检查")
+
+
+class KnowledgeReviewRequest(BaseModel):
+    """Lifecycle transition and metadata update for knowledge chunks."""
+
+    document_ids: List[str] = Field(default_factory=list)
+    source_ids: List[str] = Field(default_factory=list)
+    lifecycle_status: Optional[str] = Field(
+        None,
+        pattern=r"^(collected|pending_review|approved|rejected|archived)$",
+    )
+    category: Optional[str] = Field(None, max_length=80)
+    tags: Optional[List[str]] = None
+    sensitivity: Optional[str] = Field(
+        None,
+        pattern=r"^(public|internal|private)$",
+    )
+    review_notes: Optional[str] = Field(None, max_length=2000)
 
 
 class RAGTriggerConfig(BaseModel):

@@ -5,9 +5,11 @@ Intent Classifier with hybrid approach (rule-based + ML)
 
 from typing import Dict, Optional, List
 import logging
+from pathlib import Path
 
 from ..models.intent_models import IntentType, IntentResult
 from .rule_engine import RuleBasedIntentEngine
+from config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -40,18 +42,36 @@ class MLIntentClassifier:
         # 模型加载（如果有训练好的模型）
         self.model = None
         self.tokenizer = None
+        self.linear_model = None
         self._load_model()
     
     def _load_model(self):
         """加载预训练模型"""
         try:
-            # 这里可以集成真实的BERT模型
-            # from transformers import AutoTokenizer, AutoModelForSequenceClassification
-            # self.tokenizer = AutoTokenizer.from_pretrained(self.model_path)
-            # self.model = AutoModelForSequenceClassification.from_pretrained(self.model_path)
-            logger.info("ML模型加载成功（当前为模拟模式）")
+            model_path = self.model_path or Config.INTENT_MODEL_PATH
+            if not model_path or not Path(model_path).exists():
+                from backend.services.ml_text_classifiers import offline_classifiers
+
+                self.linear_model = offline_classifiers.intent_model
+                logger.info("未配置 Transformer，意图识别使用离线线性 ML 模型")
+                return
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+            self.tokenizer = AutoTokenizer.from_pretrained(
+                model_path,
+                local_files_only=True,
+            )
+            self.model = AutoModelForSequenceClassification.from_pretrained(
+                model_path,
+                local_files_only=True,
+            )
+            self.model.eval()
+            logger.info("本地意图模型加载成功: %s", model_path)
         except Exception as e:
-            logger.warning(f"ML模型加载失败，将使用模拟预测: {e}")
+            from backend.services.ml_text_classifiers import offline_classifiers
+
+            self.linear_model = offline_classifiers.intent_model
+            logger.warning(f"本地意图模型加载失败，使用离线线性 ML: {e}")
     
     def classify(self, text: str) -> IntentResult:
         """
@@ -63,6 +83,23 @@ class MLIntentClassifier:
         Returns:
             意图识别结果
         """
+        if self.linear_model is not None:
+            from backend.services.ml_text_classifiers import offline_classifiers
+
+            intent_value, confidence, ranked = offline_classifiers.predict_intent(text)
+            return IntentResult(
+                intent=IntentType(intent_value),
+                confidence=round(confidence, 3),
+                source="offline_linear_ml",
+                metadata={
+                    "method": "tfidf_logistic_regression",
+                    "alternatives": [
+                        {"intent": label, "confidence": round(score, 3)}
+                        for label, score in ranked
+                    ],
+                },
+            )
+
         # 如果有真实模型，使用模型预测
         if self.model is not None and self.tokenizer is not None:
             return self._predict_with_model(text)
@@ -80,19 +117,37 @@ class MLIntentClassifier:
         Returns:
             意图识别结果
         """
-        # TODO: 实现真实的模型推理
-        # inputs = self.tokenizer(text, return_tensors="pt", truncation=True, max_length=128)
-        # with torch.no_grad():
-        #     logits = self.model(**inputs).logits
-        # probs = torch.softmax(logits, dim=1)[0]
-        # pred = torch.argmax(probs).item()
-        # 
-        # return IntentResult(
-        #     intent=self.labels[pred],
-        #     confidence=probs[pred].item(),
-        #     source="model"
-        # )
-        pass
+        import torch
+
+        inputs = self.tokenizer(
+            text,
+            return_tensors="pt",
+            truncation=True,
+            max_length=128,
+        )
+        with torch.no_grad():
+            logits = self.model(**inputs).logits
+            probabilities = torch.softmax(logits, dim=1)[0]
+            predicted_index = int(torch.argmax(probabilities).item())
+        configured_labels = list(getattr(self.model.config, "id2label", {}).values())
+        if configured_labels and len(configured_labels) == len(probabilities):
+            mapped_labels = []
+            for label in configured_labels:
+                normalized = str(label).lower()
+                matched = next(
+                    (item for item in self.labels if item.value in normalized),
+                    IntentType.CONVERSATION,
+                )
+                mapped_labels.append(matched)
+            intent = mapped_labels[predicted_index]
+        else:
+            intent = self.labels[predicted_index]
+        return IntentResult(
+            intent=intent,
+            confidence=float(probabilities[predicted_index].item()),
+            source="local_transformer",
+            metadata={"method": "local_model", "model_path": self.model_path},
+        )
     
     def _heuristic_classify(self, text: str) -> IntentResult:
         """
@@ -188,7 +243,7 @@ class IntentClassifier:
         # 1. 优先检查危机关键词（安全第一）
         rule_result = self.rule_engine.detect_intent(text)
         if rule_result and rule_result.intent == IntentType.CRISIS:
-            logger.warning(f"检测到危机意图：{text[:50]}...")
+            logger.warning("检测到危机意图: length=%s risk=critical", len(text))
             return rule_result
         
         # 2. 如果规则引擎有高置信度匹配（>0.85），使用规则结果

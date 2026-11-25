@@ -21,6 +21,7 @@ class HermesSettings:
     figma_token: Optional[str]
     shell_enabled: bool
     shell_timeout_sec: int
+    shell_allowed_commands: List[str]
 
 
 def get_hermes_settings() -> HermesSettings:
@@ -28,6 +29,11 @@ def get_hermes_settings() -> HermesSettings:
     allow = [x.strip().lower() for x in raw.split(",") if x.strip()]
     max_bytes = int(os.getenv("HERMES_WEB_MAX_BYTES", "524288"))
     shell_timeout = int(os.getenv("HERMES_SHELL_TIMEOUT_SEC", "60"))
+    shell_allow = [
+        item.strip().lower()
+        for item in os.getenv("HERMES_SHELL_ALLOWED_COMMANDS", "").split(",")
+        if item.strip()
+    ]
     return HermesSettings(
         tools_enabled=_truthy("HERMES_TOOLS_ENABLED"),
         workspace_root=os.getenv("HERMES_WORKSPACE_ROOT", "").strip(),
@@ -37,6 +43,7 @@ def get_hermes_settings() -> HermesSettings:
         figma_token=os.getenv("FIGMA_ACCESS_TOKEN", "").strip() or None,
         shell_enabled=_truthy("HERMES_SHELL_ENABLED"),
         shell_timeout_sec=max(5, min(shell_timeout, 300)),
+        shell_allowed_commands=sorted(set(shell_allow)),
     )
 
 

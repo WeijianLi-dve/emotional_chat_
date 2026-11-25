@@ -32,7 +32,7 @@ class EventLogger:
     记录实验过程中的关键事件，支持多种存储后端（文件、数据库、Redis）
     """
     
-    def __init__(self, storage_backend: str = "file", **kwargs):
+    def __init__(self, storage_backend: str = "database", **kwargs):
         """
         初始化事件日志记录器
         
@@ -111,20 +111,24 @@ class EventLogger:
     
     def _log_to_database(self, event_entry: Dict[str, Any]):
         """记录到数据库"""
-        # 这里需要根据实际的数据库模型实现
-        # 假设有一个ABTestEvent表
-        from backend.database import ABTestEvent
+        from backend.database import ABTestEvent, DatabaseManager
+
+        event = ABTestEvent(
+            user_id=event_entry["user_id"],
+            experiment_id=event_entry["experiment_id"],
+            group=event_entry["group"],
+            event_type=event_entry["event"],
+            event_data=json.dumps(event_entry["data"], ensure_ascii=False),
+            session_id=event_entry["data"].get("session_id"),
+            timestamp=datetime.fromtimestamp(event_entry["timestamp"]),
+        )
         if self.db_session:
-            event = ABTestEvent(
-                user_id=event_entry["user_id"],
-                experiment_id=event_entry["experiment_id"],
-                group=event_entry["group"],
-                event_type=event_entry["event"],
-                event_data=json.dumps(event_entry["data"], ensure_ascii=False),
-                timestamp=datetime.fromtimestamp(event_entry["timestamp"])
-            )
             self.db_session.add(event)
             self.db_session.commit()
+            return
+        with DatabaseManager() as db:
+            db.db.add(event)
+            db.db.commit()
     
     def _log_to_redis(self, event_entry: Dict[str, Any]):
         """记录到Redis（作为队列）"""
@@ -175,14 +179,22 @@ class EventLogger:
             event_type=EventType.RESPONSE_RECEIVED,
             data={
                 "session_id": session_id,
-                "user_message": user_message,
-                "bot_response": bot_response,
+                "user_message_preview": self._safe_preview(user_message),
+                "user_message_length": len(user_message or ""),
+                "bot_response_preview": self._safe_preview(bot_response),
+                "bot_response_length": len(bot_response or ""),
                 "response_time": response_time,
                 "model_used": model_used,
                 "prompt_version": prompt_version,
                 **kwargs
             }
         )
+
+    @staticmethod
+    def _safe_preview(value: str, limit: int = 160) -> str:
+        from backend.utils.privacy import redact_sensitive_text
+
+        return redact_sensitive_text(value or "")[:limit]
     
     def log_user_rating(
         self,

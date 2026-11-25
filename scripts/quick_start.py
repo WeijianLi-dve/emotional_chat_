@@ -182,7 +182,7 @@ def start_backend():
 
 def main():
     """主函数"""
-    print_header("心语情感陪伴机器人 - 快速启动")
+    print_header("心屿情感陪伴机器人 - 快速启动")
     
     print("本脚本将自动完成以下步骤:")
     print("  1. 检查依赖")

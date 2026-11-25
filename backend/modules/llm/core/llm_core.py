@@ -4,9 +4,12 @@
 """
 import json
 import uuid
+import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import requests
+
+logger = logging.getLogger(__name__)
 
 # 导入 LangChain (Python 3.10+, langchain 0.2.x+)
 try:
@@ -24,7 +27,7 @@ from backend.database import DatabaseManager, create_tables
 from backend.models import ChatRequest, ChatResponse
 from backend.modules.llm.harness import resolve_llm_settings, try_create_chat_openai
 
-# 导入心语Prompt配置
+# 导入心屿Prompt配置
 from backend.xinyu_prompt import (
     get_system_prompt,
     build_full_prompt,
@@ -77,7 +80,7 @@ class SimpleEmotionalChatEngine:
                     print("警告: LangChain ChatOpenAI 不可用，将使用传统方式")
                     self.chain = None
                 else:
-                    # 2. 定义 AI 人格与行为准则（使用完整的心语Prompt）
+                    # 2. 定义 AI 人格与行为准则（使用完整的心屿Prompt）
                     self.template = """{system_prompt}
 
 {{long_term_memory}}
@@ -86,7 +89,7 @@ class SimpleEmotionalChatEngine:
 {{history}}
 
 用户：{{input}}
-心语：""".format(system_prompt=XINYU_SYSTEM_PROMPT)
+心屿：""".format(system_prompt=XINYU_SYSTEM_PROMPT)
 
                     # 3. 创建提示模板和链（LCEL表达式）
                     self.prompt = ChatPromptTemplate.from_template(self.template)
@@ -204,7 +207,13 @@ class SimpleEmotionalChatEngine:
         """
         return validate_and_filter_input(text)
     
-    def get_openai_response(self, user_input, user_id, session_id):
+    def get_openai_response(
+        self,
+        user_input,
+        user_id,
+        session_id,
+        use_long_term_memory=True,
+    ):
         """使用 LangChain LCEL 链生成回应（如果可用），否则使用传统HTTP请求"""
         # 安全检查
         is_safe, warning = self.is_safe_input(user_input)
@@ -222,15 +231,16 @@ class SimpleEmotionalChatEngine:
             recent_messages = db.get_session_messages(session_id, limit=10)
             history_text = ""
             for msg in reversed(recent_messages[-5:]):  # 最近5条消息
-                history_text += "{}: {}\n".format('用户' if msg.role == 'user' else '心语', msg.content)
+                history_text += "{}: {}\n".format('用户' if msg.role == 'user' else '心屿', msg.content)
         
         # 从向量数据库检索相似对话（长期记忆）
         long_term_context = ""
-        if self.vector_store:
+        if self.vector_store and use_long_term_memory:
             try:
                 # 检索相似的历史对话（跨会话）
                 similar_conversations = self.vector_store.search_similar_conversations(
                     query=user_input,
+                    user_id=user_id,
                     session_id=None,  # 不限制会话，检索所有历史
                     n_results=3
                 )
@@ -241,7 +251,7 @@ class SimpleEmotionalChatEngine:
                         long_term_context += "- {}\n".format(doc[:100])  # 限制长度
                     long_term_context += "\n"
             except Exception as e:
-                print("向量检索失败: {}".format(e))
+                logger.warning("向量检索失败: %s", e)
         
         # 优先使用 LCEL 链（如果可用）
         if self.chain:
@@ -254,7 +264,7 @@ class SimpleEmotionalChatEngine:
                 })
                 return response
             except Exception as e:
-                print("LangChain调用失败 ({}): {}，尝试传统方式".format(self.model, e))
+                logger.warning("LangChain调用失败 (%s): %s，尝试传统方式", self.model, e)
                 # 继续使用传统方式
         
         # 使用传统 HTTP 请求方式（兼容模式）
@@ -262,7 +272,7 @@ class SimpleEmotionalChatEngine:
     
     def _call_api_traditional(self, user_input, history_text, long_term_context=""):
         """传统HTTP请求方式调用API（兼容旧环境）"""
-        # 使用完整的心语Prompt构建提示词
+        # 使用完整的心屿Prompt构建提示词
         full_prompt = build_full_prompt(
             user_input=user_input,
             history_text=history_text,
@@ -297,11 +307,16 @@ class SimpleEmotionalChatEngine:
                 result = response.json()
                 return result["choices"][0]["message"]["content"].strip()
             else:
-                print("API错误 ({}): {} - {}".format(self.model, response.status_code, response.text))
+                logger.warning(
+                    "模型接口返回错误: model=%s status=%s body=%s",
+                    self.model,
+                    response.status_code,
+                    response.text[:200],
+                )
                 return self._get_fallback_response(user_input)
                 
         except Exception as e:
-            print("API调用失败 ({}): {}".format(self.model, e))
+            logger.warning("模型接口调用失败 (%s): %s", self.model, e)
             return self._get_fallback_response(user_input)
     
     def _get_fallback_response(self, user_input, emotion_data=None):
@@ -312,7 +327,7 @@ class SimpleEmotionalChatEngine:
         emotion = emotion_data.get("emotion", "neutral")
         suggestions = emotion_data.get("suggestions", [])
         
-        # 基于情感类型提供合适的回应（符合心语Prompt：3-4句话，不使用表情符号）
+        # 基于情感类型提供合适的回应（符合心屿Prompt：3-4句话，不使用表情符号）
         fallback_responses = {
             "happy": [
                 "听起来你心情很好。你的快乐让我也感到温暖。有什么特别的事情想要分享吗？",
@@ -380,71 +395,76 @@ class SimpleEmotionalChatEngine:
         session_id = request.session_id or str(uuid.uuid4())
         user_id = request.user_id or "anonymous"
         
-        print(f"Chat请求: session_id={session_id}, user_id={user_id}, message={request.message[:50]}...")
+        logger.debug("Chat请求: message_length=%s", len(request.message))
         
         # 分析情感
         emotion_data = self.analyze_emotion(request.message)
         
         # 保存用户消息到数据库
         user_message = None
+        should_persist = not request.incognito
         try:
             db_manager = DatabaseManager()
             with db_manager as db:
                 # 如果是新会话，创建会话记录
-                if not request.session_id:
-                    print(f"创建新会话: {session_id} for user: {user_id}")
+                if should_persist and not request.session_id:
                     db.create_session(session_id, user_id)
-                    print(f"会话创建完成")
-                
-                user_message = db.save_message(
-                    session_id=session_id,
-                    user_id=user_id,
-                    role="user",
-                    content=request.message,
-                    emotion=emotion_data["emotion"],
-                    emotion_intensity=emotion_data["intensity"]
-                )
-                
-                # 保存情感分析结果
-                db.save_emotion_analysis(
-                    session_id=session_id,
-                    user_id=user_id,
-                    message_id=user_message.id,
-                    emotion=emotion_data["emotion"],
-                    intensity=emotion_data["intensity"],
-                    keywords=emotion_data["keywords"],
-                    suggestions=emotion_data["suggestions"]
-                )
+
+                if should_persist:
+                    user_message = db.save_message(
+                        session_id=session_id,
+                        user_id=user_id,
+                        role="user",
+                        content=request.message,
+                        emotion=emotion_data["emotion"],
+                        emotion_intensity=emotion_data["intensity"]
+                    )
+
+                    # 保存情感分析结果
+                    db.save_emotion_analysis(
+                        session_id=session_id,
+                        user_id=user_id,
+                        message_id=user_message.id,
+                        emotion=emotion_data["emotion"],
+                        intensity=emotion_data["intensity"],
+                        keywords=emotion_data["keywords"],
+                        suggestions=emotion_data["suggestions"]
+                    )
         except Exception as e:
-            print(f"数据库操作失败: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.error("数据库操作失败: %s", e, exc_info=True)
         
         # 生成回应
-        response_text = self.get_openai_response(request.message, user_id, session_id)
+        response_text = self.get_openai_response(
+            request.message,
+            user_id,
+            session_id,
+            use_long_term_memory=bool(request.use_long_term_memory),
+        )
         
         # 保存助手消息到数据库
-        db_manager = DatabaseManager()
-        with db_manager as db:
-            assistant_message = db.save_message(
-                session_id=session_id,
-                user_id=user_id,
-                role="assistant",
-                content=response_text,
-                emotion=emotion_data.get("emotion", "neutral")
-            )
+        if should_persist:
+            db_manager = DatabaseManager()
+            with db_manager as db:
+                assistant_message = db.save_message(
+                    session_id=session_id,
+                    user_id=user_id,
+                    role="assistant",
+                    content=response_text,
+                    emotion=emotion_data.get("emotion", "neutral")
+                )
         
         # 保存对话到向量数据库（长期记忆）
-        if self.vector_store:
+        if self.vector_store and should_persist and request.use_long_term_memory:
             try:
                 self.vector_store.add_conversation(
                     session_id=session_id,
+                    user_id=user_id,
                     message=request.message,
                     response=response_text,
                     emotion=emotion_data["emotion"]
                 )
             except Exception as e:
-                print("保存到向量数据库失败: {}".format(e))
+                logger.warning("保存到向量数据库失败: %s", e)
         
         return ChatResponse(
             response=response_text,

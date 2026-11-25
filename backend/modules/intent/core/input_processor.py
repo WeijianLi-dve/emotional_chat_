@@ -71,7 +71,7 @@ class InputProcessor:
         if risk_detected:
             result["risk_level"] = "high"
             result["warnings"].append("检测到高风险内容")
-            logger.warning(f"高风险输入检测: {cleaned[:50]}...")
+            logger.warning("高风险输入检测: length=%s risk=high", len(cleaned))
         
         # 5. 敏感词过滤
         result["cleaned"] = self._filter_sensitive_words(result["cleaned"])

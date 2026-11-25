@@ -5,7 +5,11 @@
 import os
 import logging
 import logging.handlers
+import json
 from pathlib import Path
+from config import Config
+
+from backend.utils.privacy import redact_sensitive_text
 
 # 获取项目根目录
 project_root = os.getenv('PROJECT_ROOT', str(Path(__file__).parent.parent))
@@ -16,9 +20,36 @@ log_dir.mkdir(exist_ok=True)
 
 def setup_logging():
     """设置日志配置"""
-    # 创建日志格式
-    formatter = logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    class SensitiveDataFilter(logging.Filter):
+        """Redact common identifiers before records reach files or console."""
+
+        def filter(self, record):
+            try:
+                record.msg = redact_sensitive_text(record.getMessage())
+                record.args = ()
+            except Exception:
+                pass
+            return True
+
+    class JsonFormatter(logging.Formatter):
+        def format(self, record):
+            return json.dumps(
+                {
+                    "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
+                    "level": record.levelname,
+                    "logger": record.name,
+                    "message": record.getMessage(),
+                    "request_id": getattr(record, "request_id", None),
+                },
+                ensure_ascii=False,
+            )
+
+    formatter = (
+        JsonFormatter()
+        if Config.STRUCTURED_LOGS
+        else logging.Formatter(
+            "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        )
     )
     
     # 根日志记录器
@@ -39,6 +70,7 @@ def setup_logging():
     )
     file_handler.setFormatter(formatter)
     file_handler.setLevel(logging.INFO)
+    file_handler.addFilter(SensitiveDataFilter())
     
     # 错误日志文件处理器
     error_log_file = log_dir / "error.log"
@@ -50,11 +82,13 @@ def setup_logging():
     )
     error_handler.setFormatter(formatter)
     error_handler.setLevel(logging.ERROR)
+    error_handler.addFilter(SensitiveDataFilter())
     
     # 控制台处理器
     console_handler = logging.StreamHandler()
     console_handler.setFormatter(formatter)
     console_handler.setLevel(logging.INFO)
+    console_handler.addFilter(SensitiveDataFilter())
     
     # 添加处理器到根日志记录器
     root_logger.addHandler(file_handler)

@@ -293,10 +293,10 @@ class TurnMixin:
         skill_results: Dict[str, SkillResult],
     ) -> str:
         """使用 SystemPromptBuilder 构建系统提示"""
-        from runtime.prompt_builder import SystemPromptBuilder
+        from backend.runtime.prompt_builder import SystemPromptBuilder
 
         builder = SystemPromptBuilder(
-            base_identity="你是一位温暖、耐心的心理陪伴者，名叫'心语'。你的职责是倾听、理解和陪伴。",
+            base_identity="你是一位温暖、耐心的心理陪伴者，名叫'心屿'。你的职责是倾听、理解和陪伴。",
             session_id=self._session_id,
         )
 
@@ -313,7 +313,7 @@ class TurnMixin:
 
     def _should_skip_skill(self, actions: list) -> bool:
         """根据策略动作判断是否跳过 Skill"""
-        from runtime.policy.policy_engine import ActionType
+        from backend.runtime.policy.policy_engine import ActionType
 
         for action in actions:
             if action.type in (ActionType.DENY, ActionType.ESCALATE_TO_HUMAN):

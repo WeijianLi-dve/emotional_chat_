@@ -5,13 +5,14 @@
 提供情感分析、趋势分析和情绪报告的HTTP接口
 """
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any
 import logging
 
 from backend.services.advanced_sentiment_analyzer import get_analyzer
 from backend.services.emotion_trend_analyzer import EmotionTrendAnalyzer
+from backend.auth.access import require_user_scope
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,9 @@ router = APIRouter(
 # 初始化服务
 sentiment_analyzer = get_analyzer(use_transformers=False)
 trend_analyzer = EmotionTrendAnalyzer()
+
+# 情绪分析提供单条分析、快速分析、趋势、画像和报告。
+# 趋势/报告接口会在路由层校验 user_id，避免跨用户读取情绪历史。
 
 
 # ============================================
@@ -73,7 +77,7 @@ class EmotionReportResponse(BaseModel):
 # ============================================
 
 @router.post("/analyze", response_model=SentimentAnalysisResponse)
-async def analyze_sentiment(request: SentimentAnalysisRequest):
+async def analyze_sentiment(payload: SentimentAnalysisRequest, request: Request):
     """
     分析文本的情感
     
@@ -97,9 +101,10 @@ async def analyze_sentiment(request: SentimentAnalysisRequest):
     - suggestions: AI回复建议
     """
     try:
+        user_id = require_user_scope(request, payload.user_id)
         result = sentiment_analyzer.analyze(
-            text=request.text,
-            user_id=request.user_id
+            text=payload.text,
+            user_id=user_id
         )
         
         return SentimentAnalysisResponse(**result)

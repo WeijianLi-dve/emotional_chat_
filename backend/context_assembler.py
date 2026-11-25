@@ -9,6 +9,7 @@ from datetime import datetime
 import json
 from backend.memory_manager import MemoryManager
 from backend.database import DatabaseManager
+from backend.utils.temporal_resolver import current_time_prompt
 
 
 class UserProfile:
@@ -119,8 +120,16 @@ class ContextAssembler:
         profile = self.get_user_profile(user_id)
         
         # 2. 检索相关记忆
+        recent_user_context = [
+            item.get("content", "")
+            for item in (chat_history or [])[-4:]
+            if item.get("role") == "user"
+        ]
+        retrieval_query = " ".join(
+            [*recent_user_context[-2:], current_message]
+        ).strip()
         memories = self._retrieve_relevant_memories(
-            user_id, current_message, emotion, emotion_intensity
+            user_id, retrieval_query, emotion, emotion_intensity
         )
         
         # 3. 获取情绪趋势
@@ -199,15 +208,17 @@ class ContextAssembler:
         # 构建对话历史部分
         history_section = "【当前对话】\n"
         for msg in context["chat_history"]:
-            role_name = "用户" if msg["role"] == "user" else "心语"
+            role_name = "用户" if msg["role"] == "user" else "心屿"
             history_section += f"{role_name}: {msg['content']}\n"
         
         # 当前消息
         current_section = f"\n用户: {context['current_message']}\n"
         
         # 组装完整prompt
+        current_time_section = f"【时间基准】\n{current_time_prompt()}\n"
         full_prompt = f"""【AI角色】{system_prompt}
 
+{current_time_section}
 {profile_section}
 {memory_section}
 {emotion_section}
@@ -235,7 +246,7 @@ class ContextAssembler:
                 query=query,
                 n_results=5,
                 days_limit=14,  # 扩大时间范围
-                min_importance=0.4
+                min_importance=0.2,
             )
         else:
             # 正常检索
@@ -244,7 +255,7 @@ class ContextAssembler:
                 query=query,
                 n_results=3,
                 days_limit=7,
-                min_importance=0.5
+                min_importance=0.2,
             )
     
     def _process_chat_history(self, history: List[Dict[str, str]], 

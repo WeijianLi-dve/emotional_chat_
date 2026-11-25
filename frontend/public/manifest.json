@@ -1,0 +1,19 @@
+{
+  "short_name": "心屿",
+  "name": "心屿 · AI 情感伙伴",
+  "description": "安全、私密、可解释的情感支持与成长陪伴应用",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2f4f7",
+  "theme_color": "#2563eb",
+  "lang": "zh-CN",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

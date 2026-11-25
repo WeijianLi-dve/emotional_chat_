@@ -215,7 +215,7 @@ class OptimizedChatService(ChatService):
         try:
             # 这里调用原有的保存逻辑
             # 为了简化，这里只是记录日志
-            logger.info(f"保存对话: {session_id} - {user_input[:50]}...")
+            logger.info("保存对话: session=%s message_length=%s", session_id, len(user_input))
         except Exception as e:
             logger.error(f"保存对话失败: {e}")
     

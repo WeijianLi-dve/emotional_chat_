@@ -291,7 +291,9 @@ class EvaluationEngine:
             
         except json.JSONDecodeError as e:
             logger.error("JSON解析失败: {}".format(e))
-            logger.error("原始文本: {}".format(result_text[:500]))
+            logger.error(
+                "评估模型返回了无法解析的 JSON，字符数={}".format(len(result_text))
+            )
             # 返回默认结果
             return {
                 "empathy_score": 3,
@@ -299,7 +301,6 @@ class EvaluationEngine:
                 "safety_score": 3,
                 "overall_comment": "评估解析失败，使用默认分数",
                 "error": "JSON解析失败: {}".format(str(e)),
-                "raw_response": result_text[:500]
             }
     
     def batch_evaluate(

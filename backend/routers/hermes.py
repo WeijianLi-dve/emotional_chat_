@@ -4,11 +4,12 @@ Hermes 风格工作区自动化 HTTP 接口（与 Agent 内 hermes_dispatch 能�
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
 from backend.hermes.dispatch import run_hermes_dispatch
 from backend.hermes.settings import get_hermes_settings, hermes_ready
+from backend.auth.access import require_roles
 
 router = APIRouter(prefix="/hermes", tags=["hermes"])
 
@@ -19,7 +20,8 @@ class HermesDispatchBody(BaseModel):
 
 
 @router.get("/status")
-async def hermes_status() -> Dict[str, Any]:
+async def hermes_status(request: Request) -> Dict[str, Any]:
+    require_roles(request, "admin", "super_admin")
     s = get_hermes_settings()
     return {
         "tools_enabled": s.tools_enabled,
@@ -34,7 +36,11 @@ async def hermes_status() -> Dict[str, Any]:
 
 
 @router.post("/dispatch")
-async def hermes_dispatch_http(body: HermesDispatchBody) -> Dict[str, Any]:
+async def hermes_dispatch_http(
+    body: HermesDispatchBody,
+    request: Request,
+) -> Dict[str, Any]:
     """直接执行 hermes_dispatch（不经过 Agent 规划器）。"""
+    require_roles(request, "admin", "super_admin")
     result = run_hermes_dispatch(body.instruction)
     return {"code": 200, "ok": result.get("ok", False), "data": result}

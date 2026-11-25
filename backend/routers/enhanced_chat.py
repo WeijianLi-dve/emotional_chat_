@@ -4,26 +4,29 @@
 提供增强版多轮对话API
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from typing import Optional
 from backend.models import ChatRequest, ChatResponse
 from backend.services.enhanced_chat_service import EnhancedChatService
+from backend.services.lazy_proxy import LazyServiceProxy
 from backend.logging_config import get_logger
+from backend.auth.access import require_session_owner_if_exists, require_user_scope
 
 router = APIRouter(prefix="/enhanced-chat", tags=["增强版聊天"])
 logger = get_logger(__name__)
 
-# 初始化增强版服务
-enhanced_chat_service = EnhancedChatService(
-    use_rag=True,
-    use_intent=True,
-    use_enhanced_processor=True,
-    enable_proactive_recall=True
+enhanced_chat_service = LazyServiceProxy(
+    lambda: EnhancedChatService(
+        use_rag=True,
+        use_intent=True,
+        use_enhanced_processor=True,
+        enable_proactive_recall=True,
+    )
 )
 
 
 @router.post("/", response_model=ChatResponse)
-async def enhanced_chat(request: ChatRequest):
+async def enhanced_chat(payload: ChatRequest, request: Request):
     """
     增强版聊天接口
     
@@ -34,13 +37,20 @@ async def enhanced_chat(request: ChatRequest):
     - 主动回忆与情感追踪
     """
     try:
-        response = await enhanced_chat_service.chat(request)
+        payload.user_id = require_user_scope(request, payload.user_id)
+        require_session_owner_if_exists(request, payload.session_id)
+        if payload.incognito or not payload.use_long_term_memory:
+            from backend.routers.chat import chat_service
+
+            response = await chat_service.chat(payload, use_memory_system=True)
+            return response
+        response = await enhanced_chat_service.chat(payload)
         return response
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"增强版聊天接口错误: {e}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("增强版聊天接口错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="增强版聊天服务暂时不可用")
 
 
 @router.get("/sessions/{session_id}/history")
@@ -69,16 +79,24 @@ async def get_user_sessions(user_id: str, limit: int = 50):
     try:
         sessions = await enhanced_chat_service.get_user_sessions(user_id, limit)
         return sessions
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取用户会话列表错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取用户会话列表错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取会话列表失败")
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_session(session_id: str):
+async def delete_session(session_id: str, request: Request):
     """删除会话"""
     try:
-        success = await enhanced_chat_service.delete_session(session_id)
+        from backend.auth.access import require_session_owner
+
+        user_id = require_session_owner(request, session_id)
+        success = await enhanced_chat_service.delete_session(
+            session_id,
+            user_id,
+        )
         
         if not success:
             raise HTTPException(status_code=404, detail="会话不存在")
@@ -108,9 +126,11 @@ async def get_user_profile(user_id: str):
     try:
         profile = await enhanced_chat_service.get_user_profile(user_id)
         return profile
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取用户画像错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取用户画像错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取用户画像失败")
 
 
 @router.get("/users/{user_id}/memories")
@@ -131,9 +151,11 @@ async def get_user_memories(user_id: str, limit: int = 10):
             "memories": memories,
             "total": len(memories)
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取用户记忆错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取用户记忆错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取用户记忆失败")
 
 
 @router.get("/users/{user_id}/emotion-insights")
@@ -150,9 +172,11 @@ async def get_emotion_insights(user_id: str):
     try:
         insights = await enhanced_chat_service.get_emotion_insights(user_id)
         return insights
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"获取情绪洞察错误: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("获取情绪洞察错误: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="获取情绪洞察失败")
 
 
 @router.get("/system/status")

@@ -147,6 +147,12 @@ class EmotionSkill(Skill):
         self, user_input: str, context: SkillContext
     ) -> Dict[str, Any]:
         """基于规则的情感分析（不依赖 LLM）"""
+        from backend.services.local_emotion_classifier import local_emotion_classifier
+
+        model_result = local_emotion_classifier.analyze(user_input)
+        if model_result:
+            return model_result
+
         # 情绪关键词映射
         emotion_keywords = {
             "happy": ["开心", "高兴", "快乐", "幸福", "喜悦", "好开心"],

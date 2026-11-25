@@ -1,0 +1,73 @@
+"""Authentication helper tests."""
+
+import pytest
+import jwt
+from starlette.responses import Response
+
+from backend.auth.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
+from backend.auth.router import _set_refresh_cookie
+from backend.auth.sso import create_state
+
+
+def test_password_hash_round_trip():
+    encoded = hash_password("Strong-Test-Password-123!")
+
+    assert encoded.startswith("scrypt$")
+    assert verify_password("Strong-Test-Password-123!", encoded) is True
+    assert verify_password("wrong-password", encoded) is False
+
+
+def test_jwt_round_trip():
+    token = create_access_token(
+        user_id="admin",
+        username="admin",
+        role="admin",
+    )
+
+    payload = decode_access_token(token)
+
+    assert payload["sub"] == "admin"
+    assert payload["username"] == "admin"
+    assert payload["role"] == "admin"
+    assert payload["type"] == "access"
+    assert payload["ver"] == 1
+
+
+def test_tampered_jwt_is_rejected():
+    token = create_access_token(
+        user_id="admin",
+        username="admin",
+        role="admin",
+    )
+    tampered = f"{token[:-1]}x"
+
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(tampered)
+
+
+def test_refresh_cookie_is_http_only(monkeypatch):
+    from config import Config
+
+    monkeypatch.setattr(Config, "AUTH_COOKIE_SECURE", True)
+    response = Response()
+
+    _set_refresh_cookie(response, "opaque-token")
+
+    cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in cookie
+    assert "Secure" in cookie
+    assert "SameSite=lax" in cookie
+    assert "Path=/auth" in cookie
+
+
+def test_sso_state_rejects_protocol_relative_redirect():
+    from backend.auth.sso import decode_state
+
+    state = decode_state(create_state("//attacker.example/path"))
+
+    assert state["return_to"] == "/dashboard"

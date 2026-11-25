@@ -156,8 +156,16 @@ class MemorySkill(Skill):
         if self._memory_hub:
             try:
                 memory_id = kwargs.get("memory_id")
-                if memory_id:
+                if memory_id and hasattr(self._memory_hub, "consolidate"):
                     self._memory_hub.consolidate(memory_id)
+                elif hasattr(self._memory_hub, "on_turn_end"):
+                    await self._memory_hub.on_turn_end(
+                        query=context.user_input,
+                        emotion=context.emotion_data.get("emotion", "neutral"),
+                        emotion_intensity=context.emotion_data.get(
+                            "emotion_intensity", 5.0
+                        ),
+                    )
                 return {"consolidated": True}
             except Exception as e:
                 logger.warning("MemoryHub.consolidate failed: %s", e)

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, root_validator, validator
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
@@ -22,6 +22,128 @@ class ChatRequest(BaseModel):
     user_id: Optional[str] = None
     context: Optional[Dict[str, Any]] = None
     deep_thinking: Optional[bool] = False  # 深度思考模式
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    model_strategy: str = "balanced"
+    incognito: bool = False
+    conversation_mode: str = "listen"
+    use_long_term_memory: bool = True
+    excluded_memory_ids: List[str] = []
+
+    @root_validator(skip_on_failure=True)
+    def validate_location(cls, values):
+        latitude = values.get("latitude")
+        longitude = values.get("longitude")
+        if (latitude is None) != (longitude is None):
+            raise ValueError("latitude 和 longitude 必须同时提供")
+        if latitude is not None and not -90 <= latitude <= 90:
+            raise ValueError("latitude 必须在 -90 到 90 之间")
+        if longitude is not None and not -180 <= longitude <= 180:
+            raise ValueError("longitude 必须在 -180 到 180 之间")
+        strategy = str(values.get("model_strategy", "balanced")).lower()
+        if strategy not in {"fast", "balanced", "deep"}:
+            raise ValueError("model_strategy 必须是 fast、balanced 或 deep")
+        values["model_strategy"] = strategy
+        mode = str(values.get("conversation_mode", "listen")).lower()
+        if mode not in {"listen", "organize", "action", "quiet"}:
+            raise ValueError(
+                "conversation_mode 必须是 listen、organize、action 或 quiet"
+            )
+        values["conversation_mode"] = mode
+        return values
+
+class RenameSessionRequest(BaseModel):
+    """Rename a chat session within its owner scope."""
+
+    user_id: str
+    title: str
+
+    @validator("user_id")
+    def validate_user_id(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("user_id 不能为空")
+        return value
+
+    @validator("title")
+    def validate_title(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("会话标题不能为空")
+        if len(value) > 80:
+            raise ValueError("会话标题不能超过 80 个字符")
+        return value
+
+
+class SessionMetadataUpdateRequest(BaseModel):
+    """Update user-owned session organization without changing messages."""
+
+    folder: Optional[str] = None
+    tags: Optional[List[str]] = None
+    pinned: Optional[bool] = None
+
+    @validator("folder")
+    def validate_folder(cls, value):
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) > 100:
+            raise ValueError("文件夹名称不能超过 100 个字符")
+        return value
+
+    @validator("tags")
+    def validate_tags(cls, value):
+        if value is None:
+            return value
+        normalized = []
+        for item in value:
+            item = str(item).strip()
+            if item and item not in normalized:
+                normalized.append(item[:40])
+        if len(normalized) > 20:
+            raise ValueError("标签不能超过 20 个")
+        return normalized
+
+
+class SessionBranchRequest(BaseModel):
+    """Create a new conversation branch from one persisted message."""
+
+    message_id: int
+    title: Optional[str] = None
+
+
+class MessageEmotionCorrectionRequest(BaseModel):
+    """User-confirmed correction for one persisted user message."""
+
+    emotion: str
+    intensity: Optional[float] = None
+
+    @validator("emotion")
+    def validate_emotion(cls, value):
+        normalized = str(value or "").strip().lower()
+        allowed = {
+            "happy",
+            "sad",
+            "angry",
+            "anxious",
+            "excited",
+            "confused",
+            "frustrated",
+            "lonely",
+            "grateful",
+            "neutral",
+            "calm",
+        }
+        if normalized not in allowed:
+            raise ValueError("不支持的情绪标签")
+        return normalized
+
+    @validator("intensity")
+    def validate_intensity(cls, value):
+        if value is None:
+            return value
+        return round(max(0.0, min(float(value), 10.0)), 1)
+
 
 class ChatResponse(BaseModel):
     response: str
@@ -155,7 +277,7 @@ class PersonalizationConfig(BaseModel):
     
     # 角色层
     role: str = "温暖倾听者"
-    role_name: str = "心语"
+    role_name: str = "心屿"
     role_background: Optional[str] = None
     personality: str = "温暖耐心"
     core_principles: Optional[List[str]] = None

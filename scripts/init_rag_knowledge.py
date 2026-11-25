@@ -21,7 +21,7 @@ from backend.modules.rag import KnowledgeBaseManager, PsychologyKnowledgeLoader
 def main():
     """初始化知识库"""
     print("\n" + "=" * 70)
-    print(" 心语机器人 - RAG知识库初始化")
+    print(" 心屿机器人 - RAG知识库初始化")
     print("=" * 70 + "\n")
     
     try:

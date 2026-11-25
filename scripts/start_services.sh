@@ -12,7 +12,7 @@ export HOST="${HOST:-0.0.0.0}"
 mkdir -p "$LOG_DIR"
 
 echo "=========================================="
-echo "心语 AI 服务启动"
+echo "心屿 AI 服务启动"
 echo "前端 API 地址: $REACT_APP_API_URL"
 echo "前端端口: $PORT"
 echo "=========================================="

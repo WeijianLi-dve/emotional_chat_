@@ -153,7 +153,7 @@ result = await agent.process(
 
 ## 总结
 
-MCP协议的引入为"心语"Agent系统带来了：
+MCP协议的引入为"心屿"Agent系统带来了：
 - ✅ 标准化的模块间通信
 - ✅ 完整的上下文传递
 - ✅ 可追溯的交互链
