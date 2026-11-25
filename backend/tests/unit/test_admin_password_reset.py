@@ -174,7 +174,16 @@ async def test_reset_api_hashes_password_and_allows_super_admin_review(
             .one()
         )
         assert created["temporary_password"] not in secret.password_encrypted
-        assert int(user.auth_epoch or 1) == 1
+        assert int(user.auth_epoch or 1) == 2
+        assert (
+            db.db.query(RefreshToken)
+            .filter(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .count()
+            == 0
+        )
         assert (
             db.db.query(ChatSession)
             .filter(ChatSession.user_id == user_id)
@@ -187,14 +196,6 @@ async def test_reset_api_hashes_password_and_allows_super_admin_review(
             .count()
             == 1
         )
-        assert (
-            db.db.query(RefreshToken)
-            .filter(RefreshToken.user_id == user_id)
-            .filter(RefreshToken.revoked_at.is_(None))
-            .count()
-            == 1
-        )
-
     reviewed = await view_reset_user_password(
         user_id,
         request,
@@ -249,6 +250,7 @@ async def test_user_password_change_preserves_data_and_clears_reset_secret(
         )
         db.db.commit()
 
+    create_refresh_token(user_id)
     request = Request(
         {
             "type": "http",
@@ -268,13 +270,24 @@ async def test_user_password_change_preserves_data_and_clears_reset_secret(
             new_password=new_password,
         ),
         request,
+        Response(),
     )
 
     assert result["history_preserved"] is True
+    assert result["sessions_preserved"] is False
     with DatabaseManager() as db:
         user = db.db.query(User).filter(User.user_id == user_id).one()
-        assert int(user.auth_epoch or 1) == 1
+        assert int(user.auth_epoch or 1) == 2
         assert authenticate_user(db.db, user_id, new_password)
+        assert (
+            db.db.query(RefreshToken)
+            .filter(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .count()
+            == 0
+        )
         assert (
             db.db.query(ChatSession)
             .filter(ChatSession.user_id == user_id)

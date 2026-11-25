@@ -113,6 +113,9 @@ class Config:
     STREAM_USE_CHAT_SERVICE = os.getenv(
         "STREAM_USE_CHAT_SERVICE", "1"
     ).lower() in ("1", "true", "yes", "on")
+    AUTO_RUN_MIGRATIONS = os.getenv(
+        "AUTO_RUN_MIGRATIONS", "0"
+    ).lower() in ("1", "true", "yes", "on")
     ATTACHMENT_RETENTION_DAYS = int(os.getenv("ATTACHMENT_RETENTION_DAYS", "7"))
     PRIVACY_EXPORT_VERSION = "1.0"
     EMOTION_MODEL_PATH = os.getenv("EMOTION_MODEL_PATH", "").strip()

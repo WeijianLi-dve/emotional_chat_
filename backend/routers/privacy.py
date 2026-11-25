@@ -33,7 +33,10 @@ class AccountDeleteRequest(BaseModel):
 async def export_current_user_data(request: Request):
     user = get_current_user(request)
     try:
-        data = privacy_service.export_user_data(user["user_id"])
+        data = await asyncio.to_thread(
+            privacy_service.export_user_data,
+            user["user_id"],
+        )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     return JSONResponse(

@@ -322,7 +322,6 @@ class PrivacyService:
     def delete_session_data(self, user_id: str, session_id: str) -> bool:
         """Delete one owned session and all session-scoped derived data."""
         attachment_paths = []
-        memory_count = 0
         with DatabaseManager() as db:
             session = (
                 db.db.query(ChatSession)
@@ -385,7 +384,6 @@ class PrivacyService:
                 ).delete(synchronize_session=False)
             db.db.delete(session)
             db.db.commit()
-            memory_count = len(memory_ids)
 
         for path in attachment_paths:
             self._remove_upload_file(path)
@@ -397,7 +395,7 @@ class PrivacyService:
             MemoryManager().delete_session_memories(user_id, session_id)
         except Exception:
             pass
-        return memory_count >= 0
+        return True
 
     def export_user_data(self, user_id: str) -> Dict[str, Any]:
         with DatabaseManager() as db:

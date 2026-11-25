@@ -1465,8 +1465,24 @@ class DatabaseManager:
             .limit(limit)\
             .all()
     
-    def save_emotion_analysis(self, session_id, user_id, message_id, emotion, intensity, keywords, suggestions):
+    def save_emotion_analysis(
+        self,
+        session_id,
+        user_id,
+        message_id,
+        emotion,
+        intensity,
+        keywords,
+        suggestions,
+    ):
         """保存情感分析结果"""
+        session = self.db.query(ChatSession).filter(
+            ChatSession.session_id == session_id
+        ).first()
+        if not session:
+            raise ValueError("session must exist before saving emotion analysis")
+        if session.user_id != user_id:
+            raise PermissionError("session does not belong to this user")
         analysis = EmotionAnalysis(
             session_id=session_id,
             user_id=user_id,
@@ -1583,8 +1599,26 @@ class DatabaseManager:
             self.db.rollback()
             raise e
     
-    def save_feedback(self, session_id, user_id, message_id, feedback_type, rating, comment, user_message, bot_response):
+    def save_feedback(
+        self,
+        session_id,
+        user_id,
+        message_id,
+        feedback_type,
+        rating,
+        comment,
+        user_message,
+        bot_response,
+    ):
         """保存用户反馈"""
+        if session_id:
+            session = self.db.query(ChatSession).filter(
+                ChatSession.session_id == session_id
+            ).first()
+            if not session:
+                raise ValueError("feedback session does not exist")
+            if session.user_id != user_id:
+                raise PermissionError("session does not belong to this user")
         feedback = UserFeedback(
             session_id=session_id,
             user_id=user_id,

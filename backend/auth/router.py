@@ -1,5 +1,6 @@
 """JWT registration, login, and current-user endpoints."""
 
+import asyncio
 from datetime import datetime
 from typing import Optional
 
@@ -277,7 +278,8 @@ async def request_password_reset(
         "expires_at": expires_at.isoformat(),
     }
     if user.email:
-        delivered = notification_delivery_service.send_email(
+        delivered = await asyncio.to_thread(
+            notification_delivery_service.send_email,
             user.email,
             "心屿密码重置",
             f"你的密码重置令牌有效期 30 分钟：{token}",
@@ -313,7 +315,11 @@ async def confirm_password_reset(
 
 
 @router.post("/change-password")
-async def change_password(payload: PasswordChangeRequest, request: Request):
+async def change_password(
+    payload: PasswordChangeRequest,
+    request: Request,
+    response: Response,
+):
     current_user = get_current_user(request)
     try:
         validate_password(payload.new_password)
@@ -332,13 +338,17 @@ async def change_password(payload: PasswordChangeRequest, request: Request):
         if verify_password(payload.new_password, user.password_hash):
             raise HTTPException(status_code=422, detail="新密码不能与当前密码相同")
         user.password_hash = hash_password(payload.new_password)
+        user.auth_epoch = int(user.auth_epoch or 1) + 1
         db.db.query(AdminPasswordResetSecret).filter(
             AdminPasswordResetSecret.user_id == user.user_id
         ).delete(synchronize_session=False)
         db.db.commit()
+    revoke_all_refresh_tokens(current_user["user_id"])
+    _clear_refresh_cookie(response)
     return {
         "message": "登录密码已修改",
-        "sessions_preserved": True,
+        "sessions_preserved": False,
+        "reauthenticate_required": True,
         "history_preserved": True,
     }
 
@@ -377,14 +387,16 @@ async def request_verification(payload: VerificationRequestModel, request: Reque
         "expires_at": expires_at.isoformat(),
     }
     if payload.channel == "email":
-        response["delivery_succeeded"] = notification_delivery_service.send_email(
+        response["delivery_succeeded"] = await asyncio.to_thread(
+            notification_delivery_service.send_email,
             payload.target,
             "心屿联系方式验证",
             f"你的验证码是 {code}，10 分钟内有效。",
         )
         response["delivery_attempted"] = True
     elif payload.channel == "phone":
-        response["delivery_succeeded"] = notification_delivery_service.send_sms(
+        response["delivery_succeeded"] = await asyncio.to_thread(
+            notification_delivery_service.send_sms,
             payload.target,
             f"心屿验证码：{code}，10 分钟内有效。",
         )

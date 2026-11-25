@@ -97,12 +97,15 @@ class WorkspaceManager:
         return self._workspaces.get(workspace_id)
 
     def cleanup_workspace(self, workspace_id: str) -> None:
-        """清理工作区"""
+        """Archive a workspace without recursively deleting the owner's data."""
         info = self._workspaces.pop(workspace_id, None)
-        if info and info.root.exists():
-            import shutil
-            shutil.rmtree(info.root, ignore_errors=True)
-            logger.info("Cleaned up workspace %s", workspace_id)
+        if info:
+            info.state = "archived"
+            logger.info(
+                "Archived workspace %s; files retained at %s",
+                workspace_id,
+                info.root,
+            )
 
     def _ensure_dirs(self, root: Path) -> None:
         """确保目录结构存在"""

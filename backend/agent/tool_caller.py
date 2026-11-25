@@ -341,6 +341,25 @@ class ToolCaller:
             
             if not tool:
                 raise ValueError(f"工具不存在: {tool_name}")
+
+            if tool_name == "hermes_dispatch":
+                user_id = str(parameters.get("user_id") or "")
+                from backend.database import DatabaseManager, User
+
+                with DatabaseManager() as db:
+                    user = (
+                        db.db.query(User)
+                        .filter(
+                            User.user_id == user_id,
+                            User.is_active == True,
+                        )
+                        .first()
+                    )
+                if not user or (user.role or "user") not in {
+                    "admin",
+                    "super_admin",
+                }:
+                    raise PermissionError("工作区自动化仅限管理员使用")
             
             # 验证参数
             self._validate_parameters(tool, parameters)
@@ -597,17 +616,47 @@ class ToolCaller:
     ) -> Dict[str, Any]:
         """设置提醒工具实现"""
         try:
-            # 这里应该集成实际的定时任务系统（APScheduler等）
-            # 简化实现：只是返回提醒信息
-            
+            from backend.database import DatabaseManager, ProactiveCareTask
+            from backend.services.proactive_care_service import (
+                proactive_care_service,
+            )
+
+            pref = proactive_care_service.get_preferences(user_id)
+            if not pref.get("enabled"):
+                return {
+                    "status": "disabled",
+                    "message": "请先在主动关怀设置中开启提醒后再创建提醒。",
+                }
+            scheduled_at = datetime.fromisoformat(
+                str(schedule_time).replace("Z", "+00:00")
+            )
+            if scheduled_at.tzinfo is not None:
+                scheduled_at = scheduled_at.astimezone().replace(tzinfo=None)
+            scheduled_at = proactive_care_service._respect_quiet_hours(
+                scheduled_at,
+                pref,
+            )
+            task = ProactiveCareTask(
+                task_id=f"reminder_{datetime.now().timestamp()}",
+                user_id=user_id,
+                session_id=None,
+                task_type="user_reminder",
+                message=str(content)[:2000],
+                scheduled_at=scheduled_at,
+                status="pending",
+            )
+            with DatabaseManager() as db:
+                db.db.add(task)
+                db.db.commit()
+                db.db.refresh(task)
             return {
-                "reminder_id": f"reminder_{datetime.now().timestamp()}",
+                "reminder_id": task.task_id,
                 "user_id": user_id,
                 "content": content,
-                "scheduled_at": schedule_time,
+                "scheduled_at": task.scheduled_at.isoformat(),
                 "repeat": repeat,
-                "status": "scheduled",
-                "message": f"已设置提醒：{content}"
+                "status": "pending",
+                "message": f"已设置提醒：{content}",
             }
         
         except Exception as e:
@@ -629,13 +678,13 @@ class ToolCaller:
                 {
                     "title": "深度睡眠引导冥想",
                     "duration": 15,
-                    "url": "https://example.com/meditation/sleep1.mp3",
+                    "guidance": "采用渐进式放松，从脚趾到头部逐步放松。",
                     "description": "通过渐进式放松帮助你快速入睡"
                 },
                 {
                     "title": "助眠白噪音",
                     "duration": 30,
-                    "url": "https://example.com/meditation/sleep2.mp3",
+                    "guidance": "选择低音量、稳定的自然声或白噪音。",
                     "description": "舒缓的自然声音帮助改善睡眠质量"
                 }
             ],
@@ -643,13 +692,13 @@ class ToolCaller:
                 {
                     "title": "焦虑缓解冥想",
                     "duration": 10,
-                    "url": "https://example.com/meditation/anxiety1.mp3",
+                    "guidance": "把注意力放在呼吸和身体感受上，不评判走神。",
                     "description": "通过正念练习缓解焦虑情绪"
                 },
                 {
                     "title": "4-7-8呼吸练习",
                     "duration": 5,
-                    "url": "https://example.com/meditation/anxiety2.mp3",
+                    "guidance": "吸气 4 秒、屏息 7 秒、呼气 8 秒；不适时恢复自然呼吸。",
                     "description": "快速减压的呼吸技巧"
                 }
             ],
@@ -657,13 +706,13 @@ class ToolCaller:
                 {
                     "title": "全身放松扫描",
                     "duration": 12,
-                    "url": "https://example.com/meditation/relax1.mp3",
+                    "guidance": "依次觉察身体各部位，只观察紧张并允许其缓慢放松。",
                     "description": "系统性地放松身体各个部位"
                 },
                 {
                     "title": "正念冥想",
                     "duration": 10,
-                    "url": "https://example.com/meditation/relax2.mp3",
+                    "guidance": "安静坐好，关注呼吸进出；发现走神后温和地回到呼吸。",
                     "description": "培养正念觉察，减轻压力"
                 }
             ]
@@ -691,20 +740,32 @@ class ToolCaller:
         user_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """推荐心理健康资源"""
-        # 资源数据库（简化实现）
+        # 内置文字资源：不提供未经验证的外部链接。
         resources = {
             "anxiety": {
                 "article": [
-                    {"title": "如何应对焦虑情绪", "url": "https://example.com/article/anxiety1"},
-                    {"title": "焦虑症的自我调节方法", "url": "https://example.com/article/anxiety2"}
+                    {
+                        "title": "如何应对焦虑情绪",
+                        "guidance": "先区分事实、担忧和身体反应，再选择一个可完成的小步骤。",
+                    },
+                    {
+                        "title": "焦虑时的自我调节",
+                        "guidance": "尝试缓慢呼气、减少刺激，并联系可信任的人陪伴。",
+                    },
                 ],
                 "video": [
-                    {"title": "焦虑管理技巧", "url": "https://example.com/video/anxiety1"}
+                    {
+                        "title": "焦虑管理技巧",
+                        "guidance": "当前未配置经过审核的视频来源，不返回占位链接。",
+                    }
                 ]
             },
             "depression": {
                 "article": [
-                    {"title": "走出抑郁的第一步", "url": "https://example.com/article/depression1"}
+                    {
+                        "title": "低动力时的第一步",
+                        "guidance": "把任务缩小到能够开始的程度；持续低落或影响生活时联系专业人员。",
+                    }
                 ]
             }
         }

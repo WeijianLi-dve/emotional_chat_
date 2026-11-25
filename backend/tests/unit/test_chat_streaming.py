@@ -353,6 +353,41 @@ async def test_stream_chat_excludes_only_selected_memories(monkeypatch):
     assert events[-1]["type"] == "done"
 
 
+@pytest.mark.asyncio
+async def test_non_stream_incognito_uses_safe_stream_without_persistence(
+    monkeypatch,
+):
+    service = ChatService.__new__(ChatService)
+    service.enhanced_processor_enabled = False
+    service.safety_service = CrisisSafetyService()
+    service.chat_engine = FakeEngine()
+    service.intent_enabled = False
+    service.rag_enabled = False
+    service.context_service = FakeContextService()
+    service.memory_service = FakeMemoryService()
+
+    async def persist_turn(**_kwargs):
+        raise AssertionError("incognito turn must not be persisted")
+
+    async def stream_tokens(messages, *, temperature, max_tokens):
+        yield "无痕回复"
+
+    service._persist_stream_turn = persist_turn
+    service._stream_model_tokens = stream_tokens
+
+    response = await service.chat(
+        ChatRequest(
+            message="今天聊聊",
+            user_id="alice",
+            session_id="incognito-session",
+            incognito=True,
+        )
+    )
+
+    assert response.response == "无痕回复"
+    assert response.context["incognito"] is True
+
+
 @pytest.mark.parametrize(
     ("mode", "expected_instruction"),
     [

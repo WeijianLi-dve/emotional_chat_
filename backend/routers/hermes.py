@@ -2,7 +2,7 @@
 Hermes 风格工作区自动化 HTTP 接口（与 Agent 内 hermes_dispatch 能力一致）。
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
@@ -15,8 +15,12 @@ router = APIRouter(prefix="/hermes", tags=["hermes"])
 
 
 class HermesDispatchBody(BaseModel):
-    instruction: str = Field(..., min_length=1, description="自然语言指令")
-    user_id: Optional[str] = Field(None, description="可选，用于审计日志占位")
+    instruction: str = Field(
+        ...,
+        min_length=1,
+        max_length=4000,
+        description="自然语言指令",
+    )
 
 
 @router.get("/status")

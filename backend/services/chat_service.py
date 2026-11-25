@@ -12,6 +12,7 @@ import time
 from datetime import datetime
 
 import httpx
+from sqlalchemy import func
 
 # 优先使用带插件支持的引擎
 try:
@@ -123,6 +124,22 @@ class ChatService:
             "调休",
         )
         return any(term.lower() in message.lower() for term in tool_terms)
+
+    @staticmethod
+    def _can_use_hermes(user_id: str) -> bool:
+        """Workspace automation is an administrator-only capability."""
+        try:
+            from backend.database import User
+
+            with DatabaseManager() as db:
+                user = (
+                    db.db.query(User)
+                    .filter(User.user_id == user_id, User.is_active == True)
+                    .first()
+                )
+            return bool(user and (user.role or "user") in {"admin", "super_admin"})
+        except Exception:
+            return False
 
     @staticmethod
     def _session_metadata(session: ChatSession) -> Dict[str, Any]:
@@ -276,6 +293,76 @@ class ChatService:
             "model_strategy": metadata.get("model_strategy") or "balanced",
             "emotion_meta": metadata.get("emotion_meta"),
         }
+
+    @staticmethod
+    def _session_message_rollup(db, sessions, user_id: str):
+        """Load session counts and boundary messages with a bounded query set."""
+        if not sessions:
+            return {}
+        from backend.database import ChatMessage
+
+        session_ids = [item.session_id for item in sessions]
+        counts = dict(
+            db.db.query(
+                ChatMessage.session_id,
+                func.count(ChatMessage.id),
+            )
+            .filter(
+                ChatMessage.session_id.in_(session_ids),
+                ChatMessage.user_id == user_id,
+            )
+            .group_by(ChatMessage.session_id)
+            .all()
+        )
+        first_ids = dict(
+            db.db.query(
+                ChatMessage.session_id,
+                func.min(ChatMessage.id),
+            )
+            .filter(
+                ChatMessage.session_id.in_(session_ids),
+                ChatMessage.user_id == user_id,
+                ChatMessage.role == "user",
+            )
+            .group_by(ChatMessage.session_id)
+            .all()
+        )
+        last_ids = dict(
+            db.db.query(
+                ChatMessage.session_id,
+                func.max(ChatMessage.id),
+            )
+            .filter(
+                ChatMessage.session_id.in_(session_ids),
+                ChatMessage.user_id == user_id,
+            )
+            .group_by(ChatMessage.session_id)
+            .all()
+        )
+        message_ids = {
+            value
+            for value in list(first_ids.values()) + list(last_ids.values())
+            if value is not None
+        }
+        messages = (
+            db.db.query(ChatMessage)
+            .filter(
+                ChatMessage.id.in_(message_ids),
+                ChatMessage.user_id == user_id,
+            )
+            .all()
+            if message_ids
+            else []
+        )
+        by_id = {item.id: item for item in messages}
+        return {
+            session_id: {
+                "count": int(counts.get(session_id) or 0),
+                "first": by_id.get(first_ids.get(session_id)),
+                "last": by_id.get(last_ids.get(session_id)),
+            }
+            for session_id in session_ids
+        }
     
     def __init__(
         self,
@@ -428,6 +515,7 @@ class ChatService:
         if use_memory_system:
             return await self._chat_with_memory(request)
         else:
+            request.use_long_term_memory = False
             recent_messages = await self._get_recent_user_messages(
                 request.session_id,
                 limit=5,
@@ -887,6 +975,7 @@ class ChatService:
                     runtime_state,
                     user_message=message,
                     response=full_response,
+                    persist_memory=bool(request.use_long_term_memory),
                 )
             except Exception as exc:
                 logger.warning("Runtime Skills 反思失败: %s", exc)
@@ -1314,6 +1403,10 @@ class ChatService:
                 logger.warning("输入预处理失败，使用原始消息: %s", e)
                 preprocessed = None
 
+        # Keep downstream engine/persistence on the same sanitized message as
+        # the safety, emotion and RAG stages.
+        request.message = message
+
         recent_user_messages = await self._get_recent_user_messages(session_id, limit=5)
         safety_assessment = self.safety_service.assess(
             message,
@@ -1338,7 +1431,13 @@ class ChatService:
             from backend.hermes.dispatch import run_hermes_dispatch
 
             if workspace_automation_intent(message):
-                if hermes_ready():
+                if not self._can_use_hermes(user_id):
+                    hermes_hd = {
+                        "ok": False,
+                        "error": "工作区自动化仅限管理员使用",
+                        "steps": [],
+                    }
+                elif hermes_ready():
                     hermes_hd = run_hermes_dispatch(message)
                 else:
                     hermes_hd = {
@@ -1824,33 +1923,23 @@ class ChatService:
         """
         try:
             with DatabaseManager() as db:
-                from backend.database import ChatMessage
-                
                 sessions = db.get_user_sessions(user_id, limit)
+                rollup = self._session_message_rollup(db, sessions, user_id)
                 
                 session_list = []
                 for session in sessions:
-                    # 检查会话是否有消息
-                    message_count = db.db.query(ChatMessage)\
-                        .filter(ChatMessage.session_id == session.session_id)\
-                        .count()
+                    summary = rollup.get(session.session_id, {})
+                    message_count = summary.get("count", 0)
                     
                     # 如果会话没有消息，跳过（不显示在历史列表中）
                     if message_count == 0:
                         continue
                     
                     # 获取会话的第一条消息作为标题
-                    first_message = db.db.query(ChatMessage)\
-                        .filter(ChatMessage.session_id == session.session_id)\
-                        .filter(ChatMessage.role == 'user')\
-                        .order_by(ChatMessage.created_at.asc())\
-                        .first()
+                    first_message = summary.get("first")
                     
                     # 获取会话的最后一条消息作为预览
-                    last_message = db.db.query(ChatMessage)\
-                        .filter(ChatMessage.session_id == session.session_id)\
-                        .order_by(ChatMessage.created_at.desc())\
-                        .first()
+                    last_message = summary.get("last")
                     
                     fallback_title = (
                         first_message.content[:30] + "..."
@@ -2109,34 +2198,24 @@ class ChatService:
         """
         try:
             with DatabaseManager() as db:
-                from backend.database import ChatMessage
-                
                 sessions = db.get_user_sessions(user_id, limit * 2)  # 获取更多以便筛选
+                rollup = self._session_message_rollup(db, sessions, user_id)
                 
                 session_list = []
                 keyword_lower = keyword.lower() if keyword else ""
                 
                 for session in sessions:
-                    # 检查会话是否有消息
-                    message_count = db.db.query(ChatMessage)\
-                        .filter(ChatMessage.session_id == session.session_id)\
-                        .count()
+                    summary = rollup.get(session.session_id, {})
+                    message_count = summary.get("count", 0)
                     
                     if message_count == 0:
                         continue
                     
                     # 获取会话的第一条消息作为标题
-                    first_message = db.db.query(ChatMessage)\
-                        .filter(ChatMessage.session_id == session.session_id)\
-                        .filter(ChatMessage.role == 'user')\
-                        .order_by(ChatMessage.created_at.asc())\
-                        .first()
+                    first_message = summary.get("first")
                     
                     # 获取会话的最后一条消息作为预览
-                    last_message = db.db.query(ChatMessage)\
-                        .filter(ChatMessage.session_id == session.session_id)\
-                        .order_by(ChatMessage.created_at.desc())\
-                        .first()
+                    last_message = summary.get("last")
                     
                     fallback_title = (
                         first_message.content[:30] + "..."

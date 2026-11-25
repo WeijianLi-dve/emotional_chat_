@@ -16,6 +16,7 @@ from backend.auth.admin_password_reset_service import (
     encrypt_temporary_password,
     generate_temporary_password,
 )
+from backend.auth.token_service import revoke_all_refresh_tokens
 from backend.auth.security import hash_password
 from backend.auth.service import serialize_user
 from backend.database import (
@@ -226,6 +227,7 @@ async def reset_user_password(
 
         username = user.username
         user.password_hash = hash_password(temporary_password)
+        user.auth_epoch = int(user.auth_epoch or 1) + 1
         secret = (
             db.db.query(AdminPasswordResetSecret)
             .filter(AdminPasswordResetSecret.user_id == user.user_id)
@@ -244,6 +246,7 @@ async def reset_user_password(
         db.db.commit()
         db.db.refresh(secret)
         reset_at = secret.updated_at or secret.created_at
+    revoke_all_refresh_tokens(user_id)
 
     response.headers["Cache-Control"] = "no-store"
     return {

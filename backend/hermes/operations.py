@@ -123,7 +123,12 @@ def read_text_file(workspace_root: str, relative_path: str, max_chars: int = 120
     if p.stat().st_size > max_chars + 1024:
         return {"ok": False, "error": "文件过大，请提高 max_chars 或换用分段读取"}
     text = p.read_text(encoding="utf-8", errors="replace")
-    return {"ok": True, "path": str(p.relative_to(root)).replace("\\", "/"), "text": text[:max_chars], "truncated": len(text) > max_chars}
+    return {
+        "ok": True,
+        "path": str(p.relative_to(root)).replace("\\", "/"),
+        "text": text[:max_chars],
+        "truncated": len(text) > max_chars,
+    }
 
 
 def write_text_file(workspace_root: str, relative_path: str, content: str) -> Dict[str, Any]:
@@ -284,7 +289,10 @@ def run_shell_in_workspace(
     if not cmd or len(cmd) > 4000:
         return {"ok": False, "error": "命令为空或过长"}
     if _SHELL_DENY.search(cmd):
-        return {"ok": False, "error": "命令包含被禁止的模式（管道、多语句、powershell 等）"}
+        return {
+            "ok": False,
+            "error": "命令包含被禁止的模式（管道、多语句、powershell 等）",
+        }
     try:
         command_parts = shlex.split(cmd, posix=os.name != "nt")
     except ValueError as exc:

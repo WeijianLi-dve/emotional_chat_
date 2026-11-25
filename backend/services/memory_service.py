@@ -503,10 +503,11 @@ class MemoryService:
                     item.is_active = False
                 db.db.flush()
                 deleted_count = self.memory_manager.delete_all_memories(user_id)
-                if items and deleted_count == 0:
-                    db.db.rollback()
-                    return 0
                 db.db.commit()
+                if items and deleted_count == 0:
+                    logger.warning(
+                        "关系记忆已清空，但向量索引未返回删除数量；等待维护任务清理"
+                    )
                 return len(items)
         except Exception as e:
             logger.warning("清空用户记忆失败: %s", e)

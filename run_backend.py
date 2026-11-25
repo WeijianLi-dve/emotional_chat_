@@ -23,6 +23,29 @@ sys.path.insert(0, project_root)
 
 from config import Config
 
+
+def run_database_migrations() -> bool:
+    """Apply Alembic migrations before starting the production backend."""
+    if not Config.AUTO_RUN_MIGRATIONS:
+        return True
+    try:
+        from alembic import command
+        from alembic.config import Config as AlembicConfig
+
+        alembic_config = AlembicConfig(
+            str(Path(project_root) / "alembic.ini")
+        )
+        alembic_config.set_main_option(
+            "script_location",
+            str(Path(project_root) / "alembic"),
+        )
+        command.upgrade(alembic_config, "head")
+        print("✓ 数据库迁移完成")
+        return True
+    except Exception as exc:
+        print(f"❌ 数据库迁移失败: {exc}")
+        return False
+
 def setup_knowledge_base():
     """设置本地知识库"""
     print("📚 正在初始化本地知识库...")
@@ -111,6 +134,9 @@ if __name__ == "__main__":
     # 检查依赖
     if not check_dependencies():
         print("⚠️ 依赖检查失败，但继续启动服务")
+
+    if not run_database_migrations():
+        raise SystemExit(1)
     
     # 初始化知识库
     kb_success = setup_knowledge_base()

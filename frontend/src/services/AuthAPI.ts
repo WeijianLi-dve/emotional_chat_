@@ -1,11 +1,21 @@
 import axios from 'axios';
-import { getStoredToken, storeTokens, clearStoredToken } from './tokenStorage';
+import {
+  getAppLockToken,
+  getStoredToken,
+  storeTokens,
+  clearStoredToken,
+} from './tokenStorage';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
 const authHeaders = () => {
   const token = getStoredToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(getAppLockToken()
+      ? { 'X-App-Lock-Token': getAppLockToken() as string }
+      : {}),
+  };
 };
 
 const saveSession = (data) => {

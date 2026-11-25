@@ -53,6 +53,7 @@ def rotate_refresh_token(token: str) -> Optional[Tuple[Dict[str, Any], str, date
                 RefreshToken.revoked_at.is_(None),
                 RefreshToken.expires_at > now,
             )
+            .with_for_update()
             .first()
         )
         if not record:
@@ -135,6 +136,7 @@ def consume_password_reset_token(token: str, new_password_hash: str) -> bool:
                 PasswordResetToken.used_at.is_(None),
                 PasswordResetToken.expires_at > now,
             )
+            .with_for_update()
             .first()
         )
         if not record:
@@ -193,6 +195,7 @@ def consume_verification_code(user_id: str, channel: str, code: str) -> bool:
                 UserVerificationCode.expires_at > now,
             )
             .order_by(UserVerificationCode.created_at.desc())
+            .with_for_update()
             .first()
         )
         if not record:

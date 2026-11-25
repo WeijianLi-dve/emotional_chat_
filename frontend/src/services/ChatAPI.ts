@@ -40,6 +40,9 @@ axios.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config || {};
+    if (error.response?.status === 423) {
+      window.dispatchEvent(new Event('xinyu-app-lock-requested'));
+    }
     if (
       error.response?.status === 401 &&
       !original._retry &&
@@ -128,6 +131,9 @@ class ChatAPI {
         }
 
         if (!response.ok) {
+          if (response.status === 423) {
+            window.dispatchEvent(new Event('xinyu-app-lock-requested'));
+          }
           if (response.status === 401) {
             window.dispatchEvent(new Event('xinyu-auth-expired'));
           }

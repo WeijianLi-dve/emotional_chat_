@@ -87,6 +87,7 @@ class RuntimeSkillService:
         *,
         user_message: str,
         response: str,
+        persist_memory: bool = True,
     ) -> Dict[str, Any]:
         if not state:
             return {}
@@ -97,7 +98,7 @@ class RuntimeSkillService:
 
         memory_enabled = privacy_service.can_process_long_term_memories(context.user_id)
 
-        if memory_enabled:
+        if memory_enabled and persist_memory:
             await memory_skill.execute(
                 context,
                 mode="encode",

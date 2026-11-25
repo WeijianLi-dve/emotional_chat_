@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Dict, Optional
+from zipfile import ZipFile
 
 from PIL import Image
 
@@ -41,6 +42,13 @@ class AttachmentParser:
             PdfReader = PyPDF2.PdfReader
         try:
             reader = PdfReader(str(file_path))
+            if len(reader.pages) > 300:
+                return {
+                    "content": "",
+                    "method": "pdf_text",
+                    "warning": "PDF 页数超过 300 页，已拒绝解析",
+                    "metadata": {"page_count": len(reader.pages)},
+                }
             pages = []
             for page in reader.pages:
                 pages.append(page.extract_text() or "")
@@ -51,11 +59,11 @@ class AttachmentParser:
                 "warning": None if text else "PDF 未包含可复制文本，可能是扫描件",
                 "metadata": {"page_count": len(reader.pages)},
             }
-        except Exception as exc:
+        except Exception:
             return {
                 "content": "",
                 "method": "pdf_text",
-                "warning": f"PDF 解析失败: {exc}",
+                "warning": "PDF 解析失败，请检查文件是否损坏",
                 "metadata": {},
             }
 
@@ -63,6 +71,17 @@ class AttachmentParser:
     def _extract_docx(file_path: Path) -> Dict[str, Any]:
         try:
             from docx import Document
+
+            with ZipFile(file_path) as archive:
+                members = archive.infolist()
+                expanded_size = sum(item.file_size for item in members)
+                if len(members) > 10_000 or expanded_size > 50 * 1024 * 1024:
+                    return {
+                        "content": "",
+                        "method": "docx_text",
+                        "warning": "DOCX 解压后内容过大，已拒绝解析",
+                        "metadata": {},
+                    }
 
             document = Document(str(file_path))
             paragraphs = [paragraph.text for paragraph in document.paragraphs]
@@ -79,11 +98,11 @@ class AttachmentParser:
                     "table_count": len(document.tables),
                 },
             }
-        except Exception as exc:
+        except Exception:
             return {
                 "content": "",
                 "method": "docx_text",
-                "warning": f"DOCX 解析失败: {exc}",
+                "warning": "DOCX 解析失败，请检查文件是否损坏",
                 "metadata": {},
             }
 
@@ -100,11 +119,11 @@ class AttachmentParser:
                 }
             except UnicodeDecodeError:
                 continue
-            except Exception as exc:
+            except Exception:
                 return {
                     "content": "",
                     "method": "text",
-                    "warning": f"文本读取失败: {exc}",
+                    "warning": "文本读取失败，请检查文件编码",
                     "metadata": {},
                 }
         return {
@@ -122,6 +141,16 @@ class AttachmentParser:
         metadata: Dict[str, Any] = {}
         try:
             with Image.open(file_path) as image:
+                if image.width * image.height > 40_000_000:
+                    return {
+                        "content": "",
+                        "method": "image",
+                        "warning": "图片像素尺寸过大，已拒绝解析",
+                        "metadata": {
+                            "width": image.width,
+                            "height": image.height,
+                        },
+                    }
                 rgb = image.convert("RGB")
                 sample = rgb.resize((48, 48))
                 pixels = list(sample.getdata())
@@ -145,11 +174,11 @@ class AttachmentParser:
                         else "中性"
                     ),
                 }
-        except Exception as exc:
+        except Exception:
             return {
                 "content": "",
                 "method": "image",
-                "warning": f"图片读取失败: {exc}",
+                "warning": "图片读取失败，请检查文件是否损坏",
                 "metadata": {},
             }
 
@@ -177,8 +206,8 @@ class AttachmentParser:
             )
         except ImportError:
             pass
-        except Exception as exc:
-            return "", "rapidocr", f"OCR 识别失败: {exc}"
+        except Exception:
+            return "", "rapidocr", "OCR 识别失败，请稍后重试"
 
         try:
             import pytesseract

@@ -781,7 +781,8 @@ const PersonalSecurityPanel = ({ open, onClose }) => {
       setCurrentAccountPassword('');
       setNewAccountPassword('');
       setConfirmAccountPassword('');
-      message.success('登录密码已修改，历史对话和个人配置保持不变。');
+      message.success('登录密码已修改，请重新登录；历史对话和个人配置保持不变。');
+      window.dispatchEvent(new Event('xinyu-auth-expired'));
     } catch (error) {
       message.error(error.response?.data?.detail || '修改登录密码失败。');
     } finally {

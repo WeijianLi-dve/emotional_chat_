@@ -141,6 +141,11 @@ def _validate_runtime_security() -> None:
         raise RuntimeError("生产环境必须配置至少 32 位的 JWT_SECRET_KEY")
     if len(data_key) < 32 or data_key.lower().startswith("replace_with"):
         raise RuntimeError("生产环境必须配置至少 32 位的 DATA_ENCRYPTION_KEY")
+    if secret == data_key:
+        raise RuntimeError("JWT_SECRET_KEY 与 DATA_ENCRYPTION_KEY 必须不同")
+    llm_key = (Config.LLM_API_KEY or "").strip()
+    if not llm_key or llm_key.lower().startswith(("your_", "replace_with")):
+        raise RuntimeError("生产环境必须配置真实可用的 LLM_API_KEY")
     if os.getenv("CORS_ALLOW_ALL", "").strip().lower() in {
         "1",
         "true",
@@ -389,9 +394,11 @@ def create_app() -> FastAPI:
             if (
                 app_lock
                 and app_lock.enabled
+                and (user.role or "user") == "user"
                 and path
                 not in {
                     "/auth/logout",
+                    "/auth/me",
                     "/personal/app-lock/status",
                     "/personal/app-lock/verify",
                 }
@@ -454,13 +461,6 @@ def create_app() -> FastAPI:
     upload_dir = Path(project_root) / "uploads"
     upload_dir.mkdir(exist_ok=True)
 
-    try:
-        expired_attachments = privacy_service.cleanup_expired_attachments()
-        if expired_attachments:
-            logger.info("已清理 %s 个过期附件", expired_attachments)
-    except Exception as exc:
-        logger.warning("启动时清理过期附件失败: %s", exc)
-
     care_scheduler_task = None
     memory_scheduler_task = None
     growth_reminder_task = None
@@ -473,6 +473,15 @@ def create_app() -> FastAPI:
         from backend.services.admin_operations_service import (
             admin_operations_service,
         )
+
+        try:
+            expired_attachments = await asyncio.to_thread(
+                privacy_service.cleanup_expired_attachments
+            )
+            if expired_attachments:
+                logger.info("已清理 %s 个过期附件", expired_attachments)
+        except Exception as exc:
+            logger.warning("启动时清理过期附件失败: %s", exc)
 
         interval = max(15, Config.PROACTIVE_CARE_SCHEDULER_INTERVAL_SEC)
         memory_interval = max(300, Config.MEMORY_MAINTENANCE_INTERVAL_SEC)

@@ -146,8 +146,10 @@ Content-Type: application/json
 {"username": "user123", "password": "at-least-8-characters"}
 ```
 
-两个接口都返回 `access_token`、`token_type` 和用户信息。当前登录用户可通过
-`GET /auth/me` 获取。JWT 默认有效期为 24 小时。
+两个接口返回 `access_token`、`token_type` 和用户信息，并通过
+`Set-Cookie` 下发 HttpOnly、SameSite 刷新令牌。当前登录用户可通过
+`GET /auth/me` 获取。Access Token 默认有效期为 15 分钟；`POST /auth/refresh`
+默认读取 HttpOnly Cookie，不再要求前端保存 `refresh_token`。
 
 聊天、会话、记忆、个性化、情绪、反馈和评估接口会校验当前 JWT 用户与请求
 中的 `user_id`/`session_id` 是否一致；跨用户访问返回 403 或 404。
@@ -242,11 +244,12 @@ url_contents: "[{\"url\": \"https://example.com\", \"title\": \"标题\", \"cont
 
 **支持的文件类型:**
 - 图片: `.jpg`, `.jpeg`, `.png`, `.gif`
-- 文档: `.pdf`, `.txt`, `.doc`, `.docx`
+- 文档: `.pdf`, `.txt`, `.md`, `.csv`, `.docx`
 
 **文件限制:**
-- 最大文件大小: 10MB
-- 支持多文件上传
+- 单文件最大 10 MB，单次最多 5 个文件，总大小不超过 20 MB
+- PDF/DOCX 会校验基础文件签名；解析和 OCR 在受限线程池中执行
+- 附件只能通过 `GET /privacy/attachments/{file_id}` 下载，服务端会校验所有者
 
 ### 4.3 URL解析接口
 
@@ -2438,8 +2441,8 @@ GET  /admin/users/{user_id}/reset-password
 - 立即更新用户的 `scrypt` 密码哈希。
 - 使用服务端密钥加密临时密码，保存到 `admin_password_reset_secrets`。
 
-密码重置只修改登录密码，不会注销账号，也不会提升 `auth_epoch` 或撤销现有
-Refresh Token。已有会话历史、用户配置、长期记忆和当前登录状态保持不变。
+管理员重置密码会提升 `auth_epoch` 并撤销现有 Refresh Token，使旧登录会话失效。
+已有会话历史、用户配置和长期记忆保持不变。
 
 `POST` 直接返回新临时密码；`GET` 只允许超级管理员再次查看尚未被用户修改的临时
 密码，并返回 `Cache-Control: no-store`。用户通过找回密码流程修改密码后，临时凭据
@@ -2478,9 +2481,9 @@ POST /auth/change-password
 }
 ```
 
-修改密码只更新认证凭据，不删除会话、消息、记忆、个性化配置或其他业务数据，
-也不会让当前页面退出登录。用户完成找回密码或主动改密后，管理员此前生成且可查看的
-临时密码记录会自动删除。
+修改密码不删除会话、消息、记忆、个性化配置或其他业务数据，但会提升
+`auth_epoch` 并撤销全部 Refresh Token，因此所有旧登录会话都需要重新认证。
+用户完成找回密码或主动改密后，管理员此前生成且可查看的临时密码记录会自动删除。
 
 ---
 

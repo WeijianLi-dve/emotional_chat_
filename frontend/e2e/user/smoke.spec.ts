@@ -247,7 +247,7 @@ test('忘记密码可以请求重置并设置新密码', async ({ page }) => {
   await expect(page.getByText('密码已更新，现在可以使用新密码登录。')).toBeVisible();
 });
 
-test('登录后可以修改密码且不会退出当前会话', async ({ page }) => {
+test('登录后修改密码会要求重新登录', async ({ page }) => {
   await signIn(page);
   await page.evaluate(() => {
     window.location.hash = 'security';
@@ -260,10 +260,10 @@ test('登录后可以修改密码且不会退出当前会话', async ({ page }) 
   await securityDialog.getByLabel('确认新密码', { exact: true }).fill('Changed-Password-456!');
   await securityDialog.getByRole('button', { name: '修改登录密码' }).click();
   await expect(
-    page.getByText('登录密码已修改，历史对话和个人配置保持不变。'),
+    page.getByText('登录密码已修改，请重新登录；历史对话和个人配置保持不变。'),
   ).toBeVisible();
   await expect(
-    page.getByPlaceholder('发消息或输入 / 选择技能，可粘贴图片'),
+    page.locator('form').getByRole('button', { name: '登录' }),
   ).toBeVisible();
 });
 

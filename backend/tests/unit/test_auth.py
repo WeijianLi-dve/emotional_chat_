@@ -2,6 +2,8 @@
 
 import pytest
 import jwt
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from starlette.responses import Response
 
 from backend.auth.security import (
@@ -13,7 +15,10 @@ from backend.auth.security import (
     verify_password,
 )
 from backend.auth.router import _set_refresh_cookie
+from backend.auth.router import router as auth_router
 from backend.auth.sso import create_state
+from backend.auth.service import create_user
+from backend.database import DatabaseManager, User, create_tables
 
 
 def test_password_hash_round_trip():
@@ -81,3 +86,40 @@ def test_app_lock_token_is_scoped_to_user_and_type():
 
     assert payload["sub"] == "alice"
     assert payload["type"] == "app_lock"
+
+
+def test_login_returns_access_token_and_http_only_refresh_cookie():
+    create_tables()
+    username = "cookie_user"
+    with DatabaseManager() as db:
+        existing = (
+            db.db.query(User)
+            .filter(User.username == username)
+            .first()
+        )
+        if existing:
+            db.db.delete(existing)
+            db.db.commit()
+        create_user(
+            db.db,
+            username=username,
+            password="Cookie-Test-Password-123!",
+        )
+
+    app = FastAPI()
+    app.include_router(auth_router)
+    client = TestClient(app)
+    response = client.post(
+        "/auth/login",
+        json={
+            "username": username,
+            "password": "Cookie-Test-Password-123!",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["access_token"]
+    assert "refresh_token" not in response.json()
+    cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in cookie
+    assert "Path=/auth" in cookie
