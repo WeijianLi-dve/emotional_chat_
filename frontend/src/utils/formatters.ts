@@ -69,6 +69,25 @@ export const formatRelativeTime = (date?: string | number | Date | null) => {
   });
 };
 
+// 管理对话记录：3 天内使用相对时间，超过 3 天显示具体年月日。
+export const formatHistorySessionTime = (
+  date?: string | number | Date | null,
+) => {
+  if (!date) return '';
+  const targetDate = parseDateTime(date);
+  if (Number.isNaN(targetDate.getTime())) return '';
+
+  const now = new Date();
+  const diffMs = Math.max(0, now.getTime() - targetDate.getTime());
+  if (diffMs <= 3 * 24 * 60 * 60 * 1000) {
+    return formatRelativeTime(date);
+  }
+
+  return `${targetDate.getFullYear()}年${
+    targetDate.getMonth() + 1
+  }月${targetDate.getDate()}日`;
+};
+
 // 格式化文件大小
 export const formatFileSize = (bytes: number) => {
   if (bytes === 0) return '0 Bytes';
