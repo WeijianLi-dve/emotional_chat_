@@ -14,7 +14,7 @@ import logging
 from datetime import datetime
 from chromadb.config import Settings as ChromaSettings
 from huggingface_hub import snapshot_download
-from langchain_community.embeddings import HuggingFaceBgeEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 
 # 使用兼容层统一处理 langchain 导入
 from .langchain_compat import (
@@ -34,6 +34,15 @@ from backend.logging_config import get_logger
 from config import Config, PROJECT_ROOT
 
 logger = get_logger(__name__)
+
+
+class HuggingFaceBgeEmbeddings(HuggingFaceEmbeddings):
+    """Preserve the BGE query instruction removed from LangChain 1.x."""
+
+    query_instruction: str = ""
+
+    def embed_query(self, text: str) -> List[float]:
+        return super().embed_query(self.query_instruction + text)
 
 
 def _resolve_project_path(path: str) -> str:

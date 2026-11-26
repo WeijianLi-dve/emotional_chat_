@@ -1,5 +1,5 @@
 # 多阶段构建
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 # 构建参数：APT镜像源（可选：aliyun, tsinghua, ustc, 或留空使用官方源）
 ARG APT_MIRROR=aliyun
@@ -57,14 +57,14 @@ RUN if [ "$PIP_MIRROR" = "aliyun" ]; then \
         echo "使用官方PyPI源"; \
     fi
 
-# 复制依赖文件
-COPY requirements.txt .
+# 复制依赖定义和 Linux 精确锁文件
+COPY requirements.txt requirements-py312-linux.lock ./
 
 # 安装Python依赖
-RUN pip install --no-cache-dir --user -r requirements.txt
+RUN pip install --no-cache-dir --user -r requirements-py312-linux.lock
 
 # 生产阶段
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 # 设置环境变量
 ENV PYTHONPATH=/app

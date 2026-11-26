@@ -309,16 +309,13 @@ class ResponseGenerator:
         """
         # 根据不同的LLM客户端类型调用
         try:
-            # 假设llm_client有generate或predict方法
-            if hasattr(self.llm_client, 'generate'):
-                response = self.llm_client.generate(prompt)
-            elif hasattr(self.llm_client, 'predict'):
-                response = self.llm_client.predict(prompt)
-            elif hasattr(self.llm_client, 'invoke'):
+            # LangChain 1.x 的模型统一通过 invoke 调用。
+            if hasattr(self.llm_client, 'invoke'):
                 response = self.llm_client.invoke(prompt)
-            else:
-                # 尝试直接调用
+            elif callable(self.llm_client):
                 response = self.llm_client(prompt)
+            else:
+                raise TypeError("llm_client must expose invoke() or be callable")
             
             # 如果返回的是对象，提取文本内容
             if hasattr(response, 'content'):

@@ -7,7 +7,7 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException, Request
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 from backend.auth.access import require_roles
 from backend.services.memory_service import MemoryService
 from backend.services.lazy_proxy import LazyServiceProxy

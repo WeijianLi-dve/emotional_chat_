@@ -81,6 +81,26 @@ def test_text_mode_does_not_load_a_model(monkeypatch):
     assert knowledge_base.build_knowledge_embeddings(provider="none") is None
 
 
+def test_bge_embeddings_preserve_query_instruction(monkeypatch):
+    captured = {}
+
+    def fake_embed_query(self, text):
+        captured["text"] = text
+        return [1.0, 2.0]
+
+    monkeypatch.setattr(
+        knowledge_base.HuggingFaceEmbeddings,
+        "embed_query",
+        fake_embed_query,
+    )
+    embeddings = knowledge_base.HuggingFaceBgeEmbeddings.model_construct(
+        query_instruction="为这个句子生成表示："
+    )
+
+    assert embeddings.embed_query("失眠怎么办") == [1.0, 2.0]
+    assert captured["text"] == "为这个句子生成表示：失眠怎么办"
+
+
 def test_knowledge_base_uses_persistent_chroma_settings(monkeypatch, tmp_path):
     class FakeChromaSettings:
         def __init__(self, **kwargs):

@@ -31,7 +31,7 @@ def create_simple_app():
     try:
         from fastapi import FastAPI, HTTPException
         from fastapi.middleware.cors import CORSMiddleware
-        from pydantic import BaseModel
+        from pydantic.v1 import BaseModel
         from typing import Optional, Dict, Any
         
         # 创建 FastAPI 应用

@@ -72,9 +72,9 @@ RAG知识库系统
 ```python
 # backend/modules/rag/core/knowledge_base.py
 
-from langchain.document_loaders import PyPDFLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.schema import Document
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_core.documents import Document
 
 class KnowledgeBaseManager:
     """心理健康知识库管理器"""
@@ -139,8 +139,8 @@ loader.load_sample_knowledge()  # 加载内置的6大类心理健康知识
 ```python
 # backend/modules/rag/core/knowledge_base.py
 
-from langchain.embeddings import OpenAIEmbeddings
-from langchain.vectorstores import Chroma
+from langchain_openai import OpenAIEmbeddings
+from langchain_chroma import Chroma
 from datetime import datetime
 
 class KnowledgeBaseManager:
@@ -228,9 +228,10 @@ curl -X POST http://localhost:8000/api/rag/init/sample
 ```python
 # backend/modules/rag/services/rag_service.py
 
-from langchain.chains import RetrievalQA
-from langchain.chat_models import ChatOpenAI
-from langchain.prompts import PromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import PromptTemplate
+from langchain_core.runnables import RunnableParallel, RunnablePassthrough
+from langchain_openai import ChatOpenAI
 
 class RAGService:
     """RAG检索增强生成服务"""
@@ -264,30 +265,26 @@ class RAGService:
             input_variables=["context", "question"]
         )
     
-    def create_qa_chain(self, search_k: int = 3) -> RetrievalQA:
+    def create_qa_chain(self, search_k: int = 3):
         """创建QA链"""
         retriever = self.kb_manager.get_retriever(search_kwargs={"k": search_k})
-        
-        qa_chain = RetrievalQA.from_chain_type(
-            llm=self.llm,
-            chain_type="stuff",
-            retriever=retriever,
-            return_source_documents=True,
-            chain_type_kwargs={"prompt": self.prompt_template}
+
+        return (
+            RunnableParallel(
+                context=retriever | self._format_documents,
+                question=RunnablePassthrough(),
+            )
+            | self.prompt_template
+            | self.llm
+            | StrOutputParser()
         )
-        return qa_chain
     
     def ask(self, question: str, search_k: int = 3) -> Dict[str, Any]:
         """向知识库提问"""
-        # 创建QA链
-        qa_chain = self.create_qa_chain(search_k)
-        
-        # 执行查询
-        result = qa_chain({"query": question})
-        
-        # 提取答案和来源
-        answer = result["result"]
-        source_documents = result.get("source_documents", [])
+        # 先独立执行受治理检索，再将上下文交给 LCEL 生成链。
+        result = self.search_knowledge_with_metadata(question, k=search_k)
+        answer = self._invoke_llm(result["context_text"], question)
+        source_documents = result["results"]
         
         # 整理来源信息
         sources = []

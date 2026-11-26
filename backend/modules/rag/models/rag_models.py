@@ -5,7 +5,7 @@ RAG模块数据模型
 
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-from pydantic import BaseModel, Field, validator
+from pydantic.v1 import BaseModel, Field, validator
 
 from backend.schemas.common_schemas import BaseResponse, PaginationRequest
 

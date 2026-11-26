@@ -23,7 +23,7 @@ import uuid
 from typing import Dict, Any, Optional, List, Union, Tuple
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, Field, validator
+from pydantic.v1 import BaseModel, Field, validator
 
 # 延迟导入上下文服务，避免循环导入
 try:

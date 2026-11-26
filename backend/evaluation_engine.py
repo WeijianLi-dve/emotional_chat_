@@ -8,7 +8,7 @@ import requests
 from typing import Dict, List, Optional, Any
 from datetime import datetime
 
-# 导入 LangChain (Python 3.10+, langchain 0.2.x+)
+# 导入 LangChain 1.x 的 Pydantic 2 原生核心组件
 try:
     from langchain_core.prompts import ChatPromptTemplate
     from langchain_core.output_parsers import StrOutputParser

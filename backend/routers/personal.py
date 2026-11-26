@@ -6,7 +6,7 @@ import asyncio
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import get_current_user_id
 from backend.auth.security import create_app_lock_token

@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import require_roles
 from backend.database import ContentSource, DatabaseManager

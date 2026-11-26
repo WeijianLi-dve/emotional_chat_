@@ -7,7 +7,7 @@ A/B测试相关路由
 from fastapi import APIRouter, HTTPException, Request
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
-from pydantic import BaseModel
+from pydantic.v1 import BaseModel
 from backend.ab_testing import ABTestConfig, get_ab_test_manager
 from backend.ab_testing.analyzer import ABTestAnalyzer
 from backend.database import DatabaseManager, ABTestExperiment, ABTestEvent, ABTestGroupAssignment

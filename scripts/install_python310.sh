@@ -1,4 +1,6 @@
 #!/bin/bash
+echo "警告: 此脚本仅保留用于历史兼容，当前项目需要 Python 3.12。"
+echo "请优先使用 pyenv 安装 3.12.10，并参阅 docs/LangChain1升级说明.md。"
 # Python 3.10 安装脚本 - 适用于 Alibaba Cloud Linux 3
 
 set -e

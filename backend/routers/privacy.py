@@ -5,7 +5,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import get_current_user, require_roles
 from backend.services.privacy_service import privacy_service

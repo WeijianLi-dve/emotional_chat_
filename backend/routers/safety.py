@@ -4,8 +4,8 @@ from datetime import datetime
 from types import SimpleNamespace
 from typing import Optional
 
-from fastapi import APIRouter, Body, HTTPException, Request
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Request
+from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import get_current_user_id, require_roles
 from backend.database import CrisisEvent, DatabaseManager
@@ -75,7 +75,7 @@ async def request_human_support(event_id: str, request: Request):
 async def acknowledge_current_safety(
     event_id: str,
     request: Request,
-    payload: Optional[CrisisSafetyAcknowledgementRequest] = Body(None),
+    payload: Optional[CrisisSafetyAcknowledgementRequest] = None,
 ):
     try:
         event = crisis_safety_service.acknowledge_safe(

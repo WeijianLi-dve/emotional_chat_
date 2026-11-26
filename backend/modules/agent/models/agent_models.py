@@ -6,7 +6,7 @@ Agent模块数据模型
 from typing import List, Dict, Any, Optional, Union
 from datetime import datetime
 from enum import Enum
-from pydantic import BaseModel, Field, validator
+from pydantic.v1 import BaseModel, Field, validator
 
 from backend.schemas.common_schemas import BaseResponse
 

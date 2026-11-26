@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 from sqlalchemy import func
 
 from backend.auth.access import get_current_user, require_roles

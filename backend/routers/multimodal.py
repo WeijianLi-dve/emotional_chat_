@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import require_user_scope
 from backend.models import ChatRequest, ChatResponse

@@ -5,7 +5,7 @@
 ## 📋 环境要求
 
 - Windows 10/11
-- Python 3.10+
+- Python 3.12
 - Node.js 16+
 - MySQL 8.0+
 - Git
@@ -16,7 +16,7 @@
 
 #### 1.1 安装 Python
 
-1. 访问 [Python 官网](https://www.python.org/downloads/) 下载 Python 3.10+
+1. 访问 [Python 官网](https://www.python.org/downloads/) 下载 Python 3.12
 2. 安装时 **务必勾选** "Add Python to PATH"
 3. 验证安装：
    ```powershell
@@ -271,10 +271,10 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 
 ```powershell
 # 创建虚拟环境
-python -m venv venv
+python -m venv .venv312
 
 # 激活虚拟环境
-.\venv\Scripts\Activate.ps1
+.\venv312\Scripts\Activate.ps1
 
 # 安装依赖
 pip install -r requirements.txt

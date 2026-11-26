@@ -19,7 +19,11 @@ echo "=========================================="
 
 cd "$PROJECT_ROOT"
 echo "启动后端服务..."
-nohup /usr/local/bin/python3.10 run_backend.py > "$LOG_DIR/backend.log" 2>&1 &
+PYTHON_BIN="$PROJECT_ROOT/.venv312/bin/python"
+if [ ! -x "$PYTHON_BIN" ]; then
+    PYTHON_BIN="/usr/local/bin/python3.12"
+fi
+nohup "$PYTHON_BIN" run_backend.py > "$LOG_DIR/backend.log" 2>&1 &
 BACKEND_PID=$!
 echo "$BACKEND_PID" > "$LOG_DIR/backend.pid"
 echo "后端启动中，PID: $BACKEND_PID"

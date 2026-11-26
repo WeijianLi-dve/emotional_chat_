@@ -5,7 +5,7 @@ Hermes 风格工作区自动化 HTTP 接口（与 Agent 内 hermes_dispatch 能�
 from typing import Any, Dict
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 from backend.hermes.dispatch import run_hermes_dispatch
 from backend.hermes.settings import get_hermes_settings, hermes_ready

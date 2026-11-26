@@ -5,7 +5,7 @@ Agent Router - Agent路由
 """
 
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
+from pydantic.v1 import BaseModel
 from typing import Optional
 
 from ..services.agent_service import AgentService, get_agent_service

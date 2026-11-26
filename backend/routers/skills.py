@@ -3,7 +3,7 @@
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, validator
+from pydantic.v1 import BaseModel, Field, validator
 
 from backend.auth.access import get_current_user_id
 from backend.services.skill_registry_service import skill_registry_service

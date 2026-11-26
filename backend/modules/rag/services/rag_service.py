@@ -13,9 +13,9 @@ from datetime import datetime
 # 使用兼容层处理 langchain 导入
 from ..core.langchain_compat import Document
 
-# 导入 LangChain (Python 3.10+, langchain 0.2.x+)
-from langchain.chains import RetrievalQA
+from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import PromptTemplate
+from langchain_core.runnables import RunnableParallel, RunnablePassthrough
 
 from ..core.knowledge_base import KnowledgeBaseManager
 from ..core.governance import RAGAccessContext
@@ -83,7 +83,7 @@ class RAGService:
         
         logger.info("RAG服务初始化完成")
     
-    def create_qa_chain(self, search_k: int = 3) -> RetrievalQA:
+    def create_qa_chain(self, search_k: int = 3) -> Any:
         """
         创建QA链
         
@@ -98,14 +98,14 @@ class RAGService:
         try:
             retriever = self.kb_manager.get_retriever(search_kwargs={"k": search_k})
             
-            qa_chain = RetrievalQA.from_chain_type(
-                llm=self.llm,
-                chain_type="stuff",
-                retriever=retriever,
-                return_source_documents=True,
-                chain_type_kwargs={
-                    "prompt": self.prompt_template
-                }
+            qa_chain = (
+                RunnableParallel(
+                    context=retriever | self._format_documents,
+                    question=RunnablePassthrough(),
+                )
+                | self.prompt_template
+                | self.llm
+                | StrOutputParser()
             )
             
             logger.info(f"QA链创建成功，检索数量: {search_k}")
@@ -114,6 +114,11 @@ class RAGService:
         except Exception as e:
             logger.error(f"创建QA链失败: {e}")
             raise
+
+    @staticmethod
+    def _format_documents(documents: List[Document]) -> str:
+        """Format retrieved documents for the RAG prompt."""
+        return "\n\n".join(document.page_content for document in documents)
     
     def ask(
         self,
@@ -567,10 +572,8 @@ class RAGService:
     def _invoke_llm(self, prompt: str) -> str:
         if hasattr(self.llm, "invoke"):
             result = self.llm.invoke(prompt)
-        elif hasattr(self.llm, "predict"):
-            result = self.llm.predict(prompt)
         else:
-            raise RuntimeError("configured LLM has no invoke/predict method")
+            raise RuntimeError("configured LLM has no invoke method")
         return str(getattr(result, "content", result) or "")
     
     def get_knowledge_stats(self) -> Dict[str, Any]:

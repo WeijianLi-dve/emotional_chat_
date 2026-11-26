@@ -407,16 +407,18 @@
 | 层级 | 技术 |
 | --- | --- |
 | 前端 | React 18、TypeScript、Vite、Tailwind CSS、Ant Design、Axios、styled-components、react-markdown、PWA Service Worker |
-| API | Python 3.10+、FastAPI、Uvicorn、Pydantic v1 |
+| API | Python 3.12、FastAPI、Uvicorn、Pydantic 2（兼容 v1 模型语义） |
 | AI | OpenAI-compatible API、LangChain、Runtime + Skills、本地 Whisper |
 | 数据 | MySQL（默认）、SQLite（显式测试模式）、ChromaDB、Redis（可选） |
 | 运维 | Docker Compose、Nginx、Prometheus、Grafana |
+
+升级细节见 [`docs/LangChain1升级说明.md`](docs/LangChain1升级说明.md)。
 
 ## 快速开始
 
 ### 1. 准备环境
 
-- Python 3.10 或 3.11（兼容性最佳）
+- Python 3.12
 - Node.js 18+ 与 npm
 - 一个兼容 OpenAI API 的模型服务密钥
 - MySQL 8（默认必需；测试环境可显式切换 SQLite）
@@ -593,19 +595,23 @@ GitHub OAuth App 中的回调地址必须与 `GITHUB_REDIRECT_URI` 完全一致�
 ### 4. 安装依赖
 
 ```bash
-python -m venv .venv
+pyenv local 3.12.10
+python -m venv .venv312
 
 # macOS / Linux
-source .venv/bin/activate
+source .venv312/bin/activate
 
 # Windows PowerShell
-.venv\Scripts\Activate.ps1
+.venv312\Scripts\Activate.ps1
 
-pip install -r requirements.txt
+pip install -r requirements-py312-macos-arm64.lock
 cd frontend
 npm install
 cd ..
 ```
+
+Linux/Docker 使用 `requirements-py312-linux.lock`。两类锁文件都由
+`requirements.txt` 通过 Python 3.12 解析生成，升级依赖后需要重新生成并提交。
 
 ### 5. 同时启动前后端
 

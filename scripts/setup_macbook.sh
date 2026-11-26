@@ -92,7 +92,7 @@ else
     print_success "Xcode Command Line Tools 已安装"
 fi
 
-# 3. 检查并安装 Python 3.10+
+# 3. 检查并安装 Python 3.12
 print_info "步骤 3/8: 检查 Python 版本..."
 NEED_INSTALL_PYTHON=false
 
@@ -101,8 +101,8 @@ if command_exists python3; then
     PYTHON_MAJOR=$(echo "$PYTHON_VERSION" | cut -d'.' -f1)
     PYTHON_MINOR=$(echo "$PYTHON_VERSION" | cut -d'.' -f2)
     
-    if [ "$PYTHON_MAJOR" -lt 3 ] || ([ "$PYTHON_MAJOR" -eq 3 ] && [ "$PYTHON_MINOR" -lt 10 ]); then
-        print_warning "Python 版本过低 ($PYTHON_VERSION)，需要 3.10+"
+    if [ "$PYTHON_MAJOR" -lt 3 ] || ([ "$PYTHON_MAJOR" -eq 3 ] && [ "$PYTHON_MINOR" -lt 12 ]); then
+        print_warning "Python 版本过低 ($PYTHON_VERSION)，需要 3.12+"
         NEED_INSTALL_PYTHON=true
     else
         print_success "Python $PYTHON_VERSION 已安装"
@@ -113,8 +113,8 @@ else
 fi
 
 if [ "$NEED_INSTALL_PYTHON" = true ]; then
-    print_info "正在安装 Python 3.10..."
-    brew install python@3.10 || {
+    print_info "正在安装 Python 3.12..."
+    brew install python@3.12 || {
         print_error "Python 安装失败"
         exit 1
     }
@@ -128,7 +128,7 @@ if [ "$NEED_INSTALL_PYTHON" = true ]; then
 fi
 
 # 验证并设置 Python 命令
-PYTHON3_CMD=$(command -v python3 || command -v python3.10 || command -v python3.11)
+PYTHON3_CMD=$(command -v python3.12 || command -v python3)
 if [ -z "$PYTHON3_CMD" ]; then
     print_error "无法找到 Python 3"
     exit 1

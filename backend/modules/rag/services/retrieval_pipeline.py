@@ -523,10 +523,8 @@ class RAGRetrievalPipeline:
     def _invoke_llm(self, prompt: str) -> str:
         if hasattr(self.llm, "invoke"):
             result = self.llm.invoke(prompt)
-        elif hasattr(self.llm, "predict"):
-            result = self.llm.predict(prompt)
         else:
-            raise RuntimeError("configured LLM has no invoke/predict method")
+            raise RuntimeError("configured LLM has no invoke method")
         return str(getattr(result, "content", result) or "")
 
     @staticmethod

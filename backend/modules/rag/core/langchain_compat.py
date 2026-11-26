@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 LangChain 兼容层
-统一使用 langchain 0.2.x+ (Python 3.10+)
+统一使用 LangChain 1.5 的独立集成包与核心包
 """
 
 # 1. Document Loaders
@@ -17,7 +17,7 @@ except ImportError:  # pragma: no cover - compatibility fallback
 from langchain_openai import OpenAIEmbeddings
 
 # 3. Text Splitter
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # 4. Document
 from langchain_core.documents import Document

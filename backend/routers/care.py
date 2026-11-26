@@ -3,7 +3,7 @@
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import get_current_user_id
 from backend.services.proactive_care_service import proactive_care_service

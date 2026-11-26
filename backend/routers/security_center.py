@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.auth.access import get_current_user

@@ -15,10 +15,7 @@ from backend.modules.intent.core.response_generator import ResponseGenerator
 from backend.modules.intent.core.enhanced_input_processor import EnhancedInputProcessor
 from backend.emotion_analyzer import EmotionAnalyzer
 
-try:
-    from langchain_openai import ChatOpenAI
-except ImportError:
-    from langchain.chat_models import ChatOpenAI
+from langchain_openai import ChatOpenAI
 
 from config import Config
 

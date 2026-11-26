@@ -5,7 +5,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
+from pydantic.v1 import ValidationError
 
 from backend.models import ChatRequest
 from backend.services.chat_service import ChatService

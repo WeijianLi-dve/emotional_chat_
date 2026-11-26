@@ -1,7 +1,7 @@
 from typing import Dict, List, Tuple
 import re
 
-# 导入 LangChain (Python 3.10+, langchain 0.2.x+)
+# 导入 LangChain 1.x 核心消息与提示组件
 try:
     from langchain_core.messages import BaseMessage, HumanMessage, AIMessage
     from langchain_core.prompts import PromptTemplate
@@ -54,7 +54,8 @@ class EmotionAnalyzer:
         try:
             # 使用LLM进行情感分析
             prompt = self.emotion_prompt.format(message=message)
-            response = self.llm.predict(prompt)
+            response = self.llm.invoke(prompt)
+            response = str(getattr(response, "content", response) or "").strip()
             
             # 尝试解析JSON响应
             import json
@@ -182,8 +183,8 @@ class EmotionAnalyzer:
         """
         
         try:
-            response = self.llm.predict(empathy_prompt)
-            return response.strip()
+            response = self.llm.invoke(empathy_prompt)
+            return str(getattr(response, "content", response) or "").strip()
         except Exception as e:
             print(f"生成共情回应出错: {e}")
             # 备选回应

@@ -5,7 +5,7 @@ RAG路由
 """
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 from typing import List, Dict, Any, Optional
 import asyncio
 import os

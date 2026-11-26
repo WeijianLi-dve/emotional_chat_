@@ -1,7 +1,7 @@
 """Tests for optional browser location coordinates."""
 
 import pytest
-from pydantic import ValidationError
+from pydantic.v1 import ValidationError
 
 from backend.models import ChatRequest
 

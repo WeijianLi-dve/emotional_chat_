@@ -5,7 +5,7 @@ Intent Recognition Data Models
 
 from enum import Enum
 from typing import Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic.v1 import BaseModel, Field
 
 
 class IntentType(str, Enum):

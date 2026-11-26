@@ -1,5 +1,8 @@
 # Python 3.10 安装指南
 
+> 历史文档：当前升级分支使用 Python 3.12 和 LangChain 1.x。
+> 请优先参考 `README.md` 与 `docs/LangChain1升级说明.md`。
+
 ## 为什么需要 Python 3.10？
 
 - **M 系列处理器支持**: Python 3.10+ 对 Apple Silicon (ARM64) 有更好的原生支持

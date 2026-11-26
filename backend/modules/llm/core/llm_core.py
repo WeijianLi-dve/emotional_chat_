@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-简化版LangChain聊天引擎（支持LCEL表达式，Python 3.10+）
+简化版LangChain聊天引擎（支持LCEL表达式，Python 3.12）
 """
 import json
 import uuid
@@ -11,7 +11,7 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-# 导入 LangChain (Python 3.10+, langchain 0.2.x+)
+# 导入 LangChain 1.x 的 Pydantic 2 原生核心组件
 try:
     from langchain_core.prompts import ChatPromptTemplate
     from langchain_core.output_parsers import StrOutputParser
