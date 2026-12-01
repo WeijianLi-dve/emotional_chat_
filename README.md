@@ -1,601 +1,291 @@
 # 心屿（HeartHarbor）· 情感陪伴机器人
 
-简体中文
-
-一个面向情感支持场景的开源 AI 对话应用。项目由 FastAPI 后端与 React 前端组成，集成情绪与意图识别、长期记忆、RAG 知识库、Agent 技能、流式响应和自动评估，并可连接智谱 GLM、通义千问、OpenAI 等兼容 OpenAI API 的模型服务。
-
-> [!NOTE]
-> 本产品定位为**个人用户（B2C）情感陪伴与成长工具**，不是企业、机构或组织协作平台。
-> 当前不包含多租户、企业组织架构、部门权限、SCIM、企业 SSO 或 B2B 企业洞察。
-> `admin` / `super_admin` 仅用于后台运维、安全管理、质量审核和用户支持。
+心屿是一个面向个人用户（B2C）的 AI 情感陪伴与自助成长应用。后端使用
+FastAPI，用户端和管理端使用 React，支持 OpenAI-compatible 模型网关、LangChain、
+长期记忆、RAG 知识库、Agent/Skills、流式聊天、危机安全、隐私控制和自动评估。
 
 > [!IMPORTANT]
-> 本项目用于技术研究与情感支持，不提供医疗诊断或专业心理治疗。遇到紧急危险或自伤风险时，请立即联系当地急救机构、危机干预热线或可信赖的人。
+> 本项目用于技术研究和情感支持，不提供医疗诊断、处方或专业心理治疗。
+> 遇到现实中的紧急危险、自伤或自杀风险，请优先联系当地急救机构、危机热线、
+> 警方或可信赖的亲友。危机安全策略始终优先于回复风格和模型偏好。
 
-![首页界面](docs/images/首页界面.png)
+> [!NOTE]
+> 当前产品定位是个人用户产品，不是企业协作平台。项目继续使用 `user_id`
+> 做用户级数据隔离；`admin` / `super_admin` 仅用于系统运维、安全管理、
+> 质量审核和用户支持，不用于引入多租户、部门层级、企业 SSO 或 B2B 计费。
 
-## 功能概览
+## 当前版本与分支
 
-- 情感与意图理解：本地 Transformer 或离线 ML 分类，结合规则识别情绪、强度和对话意图。
-- 危机安全闭环：风险分级、确定性安全回复、危机事件审计、用户支持面板和人工支持队列。
-- 连贯对话：组合当前上下文、历史记忆和用户画像，支持跨会话语义检索。
-- Runtime + Skills 主链路：每轮聊天执行情绪、记忆、规划与反思 Skill。
-- RAG 知识库：通过 ChromaDB 检索心理健康、自助练习与组织策略等本地资料。
-- Agent 与技能：提供任务规划、工具调用、反思、插件和 Runtime + Skills 架构。
-- 多模态交互：支持 PDF、TXT、DOCX、图片 OCR、浏览器语音输入及逐 token 流式聊天。
-- 对话工作台：支持消息搜索、复制、引用、编辑重发、重答、回答对比、对话分支、文件夹、标签和置顶。
-- 模型与隐私：支持快速/均衡/深度模型策略、无痕对话和本地语音转写兜底。
-- 主动陪伴：用户授权后可创建带免打扰时段和频率限制的持久化关怀任务。
-- 技能治理：技能目录、版本、参数 Schema、安装、权限和调用审计由后端管理。
-- 工具治理：调用限流、短期缓存、来源可信度、提示注入检测和审计记录。
-- 质量闭环：包含用户反馈、自动评估、A/B 测试、性能指标和情绪趋势分析。
-- 隐私控制：长期记忆开关、记忆编辑与遗忘、JSON 导出、账号注销和附件过期清理。
-- 前端体验：PWA 安装、离线外壳、离线文字待发送队列、自定义快捷表达、中英文、大字号、高对比度和减少动画。
-- 个性化前端：React 18 界面，支持 Markdown、主题、打字机效果和 AI 形象定制。
+- 当前项目版本：`3.0.0`
+- 活跃开发分支：`langchainV1`
+- 旧版本分支：`main`
+- 运行时：Python `3.12.10`
+- LangChain：`1.5.2`
+
+`main` 属于旧版本，不再接收新功能。后续开发、验证和提交都应基于
+`langchainV1`。
+
+## 项目简介
+
+心屿在每一轮对话中按需组合输入预处理、危机风险识别、情绪分析、意图识别、
+上下文与记忆检索、Runtime Skills、RAG、工具调用、模型生成和结果持久化。
+普通聊天使用统一的 ChatService 链路；危机风险优先进入确定性安全路径，
+不会被“更自然”或“更简短”的模型风格目标覆盖。
+
+当前产品提供：
+
+- 面向用户的 Web 聊天、情绪记录、长期记忆、成长计划和主动关怀。
+- 面向管理员的用户、危机、RAG、反馈、评估、实验、审计和运维控制台。
+- 可切换的 OpenAI-compatible 模型供应商和独立向量嵌入服务。
+- 可按需启用的 Agent 工具、Skills、Hermes 工作区和多模态能力。
 
 ## 已实现功能
 
-以下内容按当前实际运行入口整理，覆盖用户前台、FastAPI 后端和管理控制台。
+### 用户账户与安全
 
-### 当前实现摘要（2026-11-23）
+- 注册、登录、退出、刷新令牌和登录状态恢复。
+- JWT Access Token 与 HttpOnly Refresh Token。
+- TOTP MFA、恢复码、密码重置、邮箱/手机号绑定和验证码流程。
+- `user`、`admin`、`super_admin` 三类角色及后端权限校验。
+- GitHub OAuth SSO；未配置时不影响密码与 MFA 登录。
+- 应用锁 PIN、设备 WebAuthn 生物识别和自动锁定。
+- 用户、会话、记忆、附件、成长记录和个性化数据按 `user_id` 隔离。
+- 敏感字段加密、日志脱敏、操作审计和高风险操作复核。
 
-- 账户与权限：JWT、Refresh Token、MFA、GitHub SSO、用户隔离和三级角色管理。
-- 聊天主链路：SSE 流式回复、输入预处理、情绪与意图识别、危机安全、记忆、RAG 和工具调用。
-- 对话工作台：会话内搜索、消息操作、回答对比、分支、文件夹、标签、置顶、导出和分享。
-- 模型策略：快速、均衡、深度三种策略；无痕模式不写历史、记忆和知识库。
-- 陪伴方式：可快速切换“只听我说 / 帮我梳理 / 陪我行动 / 安静陪伴”，模式只影响表达，危机安全策略始终优先。
-- 会话记忆权限：可只在本轮关闭长期记忆，或临时排除指定记忆，不删除已有记忆。
-- 首次设置：集中完成称呼、语气、回复长度、交流边界、长期记忆权限和主动关怀设置。
-- 多模态输入：图片、PDF、TXT、DOCX、URL、浏览器语音、连续语音模式和服务端本地 Whisper 兜底。
-- 长期记忆：用户级保留期、联合重要度衰减、冲突检测、人工评估、过期清理和批量审核。
-- RAG 与来源治理：本地 Embedding、ChromaDB、引用证据面板、claim-level grounding 和来源审核。
-- RAG 双向定位：点击回答中的数字引用可展开并定位证据，点击证据可返回对应正文。
-- 回看与整理：一分钟晚间回顾、周回顾分享/导出和长会话主题折叠。
-- Agent 与 Skills：工具治理、技能安装与执行、Runtime Skills、Hermes 和审计记录。
-- 危机安全：风险分级、确定性安全回复、支持面板、人工队列、外部转接和支持进度时间线。
-- 危机误判纠正：用户可选择“讨论作品”“说的是别人”或“现在安全”；只记录原因类型，不保存原文，也不关闭后续风险识别。
-- 反馈与质量：用户反馈、自动评估、Prompt 回归、红队测试、A/B 实验和管理端质量门禁。
-- 情绪与成长：情绪日历、长期趋势、可解释周报、自适应建议、计划模板、练习和智能提醒。
-- 隐私控制：同意管理、数据地图、导出、删除、账号注销、附件清理、加密和脱敏。
-- 运维后台：个人用户支持、权限、危机、反馈、RAG、技能、审计、通知和运营洞察。
-- 智能运维中心：A/B 趋势与漏斗、记忆质量与冲突处理、通知点击/转化、危机质量、RAG 来源隔离与治理重建、运行时 Kill Switch、配置回滚和审计。
-- 前端工程：统一设计变量与字体层级、桌面三栏/平板双栏/移动端布局、带文字和选中态的移动导航、PWA、国际化、无障碍、错误边界、内存缓存、Hash 路由、懒加载和自动测试。
+### 聊天与对话工作台
 
-### 用户与账户
-
-- 用户注册、登录、退出登录和登录状态恢复。
-- JWT Access Token、Refresh Token、自动刷新和令牌失效控制。
-- 密码重置、邮箱/手机号绑定和验证码验证。
-- 普通用户、`admin`、`super_admin` 三类角色。
-- 管理端只允许 `admin` 和 `super_admin` 登录，不提供管理端注册入口。
-- 管理员可停用普通用户；超级管理员可修改角色并管理其他管理员。
-- 用户会话、记忆、个性化配置、隐私数据和附件按 `user_id` 隔离。
-- 后端通过 `require_roles` 校验管理权限，避免绕过前端按钮直接越权调用。
-- 支持 TOTP 多因素认证、一次性恢复码和 MFA 强制登录校验。
-- 支持 GitHub OAuth SSO；仅自动关联已验证邮箱匹配的管理员账号。
-
-### AI 聊天与会话
-
-- 普通聊天和基于 SSE 的逐 Token 流式聊天。
-- 新对话、会话切换、历史搜索、单条删除和批量删除。
-- 登录和刷新后历史会话先展示固定高度骨架屏，避免空列表突然跳动为真实记录。
-- 会话标题生成、双击重命名和消息自动持久化。
-- 会话文件夹、标签、置顶、历史搜索和置顶分组。
-- 当前会话内全文搜索、搜索结果跳转和消息复制/引用。
-- 消息复制带安全降级，支持浏览器 Clipboard API 不可用时的文本域复制。
-- 消息支持引用、反馈、重答和最近两次回答并排对比。
-- 用户消息支持“编辑重发”：从该消息前的上下文创建独立分支，保留原会话并预填修改内容。
-- 用户可纠正单条消息的情绪标签；纠正同步更新消息、兼容情绪分析记录、摘要缓存依据和情绪日历。
-- RAG 引用、检索活动、模型策略和情绪元数据随助手消息持久化，刷新后可恢复。
-- RAG 证据默认收起；回答中的 `[1]`、`[2]` 角标与证据卡支持双向滚动定位。
-- 从已保存的助手消息创建新的对话分支，并保留来源关系。
-- 对话 Markdown 导出、Web Share/剪贴板分享和消息快捷重答。
-- 长会话支持按日期分段，并可筛选全部消息、用户消息、关键节点和已书签消息。
-- 长会话可按工作学习、关系陪伴、阅读作品、情绪身体等主题收纳，展开一组才渲染该组消息，不删除数据。
-- 用户消息和助手回答都可加入会话书签，书签统一进入个人收藏夹；收藏夹按 24 条游标分页、触底自动加载，并返回各类型真实总数。
-- 助手回答提供“为什么这样回答”面板，展示记忆、知识证据、意图和安全判断；错误记忆可直接反馈或进入记忆管理。
-- 提供“说中了、太长了、太说教、别说这个、想先静静”快捷反馈，用于调整回复长度、建议频率和主动关怀节奏。
-- 命令面板：`⌘ K` / `Ctrl K` 快速新建、搜索、打开功能面板。
-- 快速、均衡、深度三种模型策略，以及无痕对话模式。
-- 输入区提供按用户隔离的自定义快捷表达，可新增、编辑、删除并一键填入输入框。
-- 离线时文字消息可进入本地待发送队列；恢复网络后逐条重试或删除，附件需重新选择。
-- 对话输入区提供四种陪伴方式快捷切换，并在前端表头提供“陪伴设置”和“缓一缓”入口。
-- 无痕模式不写入会话历史、长期记忆或知识库；危机安全事件仍按安全策略处理。
-- Markdown 消息渲染、打字机效果和停止生成。
-- “深度思考”模式切换。
-- URL 检测、URL 内容解析及 SSRF 风险限制。
-- 文件附件上传、图片粘贴和图片 OCR。
-- 附件工作区：图片预览、类型、大小、移除和继续添加。
-- PDF、TXT、DOCX 等文本内容解析。
-- 浏览器语音输入。
-- 浏览器连续语音通话、实时字幕和回复自动朗读。
-- 浏览器语音服务无响应时自动切换本地录音转写，默认使用本地 Whisper `tiny` 模型。
-- 语音弹窗提供文字输入备用入口，避免语音服务异常时无法继续对话。
-- 桌面端和移动端响应式界面。
-
-### AI 对话主链路
-
-每轮对话会按需组合以下能力：
-
-1. 输入预处理和重复内容检查。
-2. 自伤、自杀、暴力等危机风险优先检查。
-3. 情绪类型、情绪强度和主导情绪识别。
-4. 对话意图识别。
-5. 用户画像、当前上下文和长期记忆检索。
-6. Runtime Skills 的情绪、记忆、规划和反思处理。
-7. RAG 知识检索。
-8. 天气、地图、搜索等 Agent/Plugin 工具调用。
-9. OpenAI-compatible 大模型生成或确定性安全回复。
-10. 消息保存、记忆更新、危机事件记录和运行结果审计。
+- 普通 `/chat` 聊天和 `/chat/stream` SSE 逐 Token 流式聊天。
+- 新会话、会话切换、标题生成、重命名、删除和批量删除。
+- 会话文件夹、标签、置顶、会话内搜索和用户会话搜索。
+- 消息复制、引用、书签、反馈、重答和两次回答对比。
+- 编辑用户消息并从指定上下文创建对话分支。
+- 助手消息保存 RAG 引用、检索活动、模型策略和情绪元数据。
+- Markdown 渲染、停止生成、深度思考、四种陪伴方式和无痕对话。
+- 无痕模式不写入历史、长期记忆或知识库；危机事件仍按安全策略处理。
+- 附件、图片粘贴、OCR、PDF/TXT/DOCX 解析、URL 解析和 SSRF 防护。
+- 浏览器语音输入、连续语音、TTS 和本地 Whisper 转写兜底。
+- 桌面、平板、移动端响应式布局，PWA、国际化、无障碍和离线文字队列。
 
 ### 情绪、意图与记忆
 
-- 基于规则、离线 ML 或本地 Transformer 的情绪与意图识别。
-- 情绪趋势、情绪报告和用户情绪画像。
-- 对话意图识别、Prompt 构建和批量意图分析。
-- 短期滑动窗口上下文和跨会话语义记忆。
-- 用户画像构建、记忆重要度、记忆冲突检测和记忆搜索。
-- 情绪变化记录、主动回忆和长期记忆衰减。
-- 用户查看、修改、删除和遗忘长期记忆。
-- 当前会话可整体关闭长期记忆，或仅临时排除指定记忆；关闭时不会注入长期记忆、用户确认摘要或长对话压缩摘要，也不会新增长期记忆。
-- 长期记忆检索同时检查语义相似度和中文主题词证据；只有泛化相似度、没有当前话题证据的旧记忆不会注入回复。
-- 右侧“当前会话相关记忆”默认按最新一条用户消息检索；点击任意对话消息或“按此检索”后，会改为按该消息检索，不再展示重要性最高的通用记忆。
-- 当前记忆检索依据会显示为“最新一条用户消息”或“已选消息”，并可直接恢复为跟随最新消息；左侧会话标题仍使用第一条消息，因此标题不等于当前话题。
-- 知识图谱支持“与当前话题相关 / 最近 7 天 / 全部记忆”范围，默认优先当前话题。
-- 只有用户明确表达且带具体主题的稳定兴趣会提取为偏好记忆，普通一次性书籍问答不会自动写入长期记忆。
-- 记忆向量元数据保留用户归属，读取、修改和删除均校验所有权。
-- 记忆时间线展示创建时间、来源会话、来源消息和到期时间。
-- 数据库时间按 UTC 无时区值存储，API 统一输出带 `Z` 的 UTC ISO 时间，前端按用户本地时区显示。
-- 敏感记忆默认需要用户确认后才参与跨会话检索。
-- 支持普通/敏感分级、自动过期和手动延长保留期。
-- 后台维护定时物理清理过期向量、合并安全重复项并衰减旧记忆重要度。
-- 支持用户批量审核记忆冲突，选择保留较新或较旧版本。
-- 语义矛盾模型会检测“喜欢/不喜欢”等事实冲突并写入用户审核队列。
-- 语义矛盾检测配有 12 条人工标注种子集，计算精确率、召回率、F1、准确率和混淆矩阵。
-- 管理员可修正矛盾标注并在管理端重新运行检测评估。
-- 每位用户可配置慢速/标准/快速衰减，以及普通和敏感记忆保留天数。
-- 重要度衰减综合近期性、访问频率、情绪强度、用户反馈、确认状态和敏感等级计算。
-- 个人记忆知识图谱展示人物、事件、偏好、目标和情绪节点，以及来源、有效期和冲突关系。
-- 用户可在图谱中查看、修改、合并或删除记忆节点。
-
-### RAG 知识库
-
-- ChromaDB 向量存储和语义检索。
-- 默认使用本地 `BAAI/bge-small-zh-v1.5` 中文 Embedding 模型。
-- 多级检索：向量粗筛、关键词召回、加权融合和可选 CrossEncoder 精排。
-- 知识生命周期治理：采集、待审核、分类/标签、审核发布、归档/恢复与访问权限过滤。
-- 高频问题检索缓存、LLM 检索上下文蒸馏、引用置信度和生成后合规检查。
-- PDF 原生文本提取、本地 RapidOCR 扫描件识别、OCR/切片质量门槛和人工核对后入库。
-- 支持本地 Embedding、外部 Embedding 和可选 Reranker。
-- 内置心理健康、自助练习和组织策略知识。
-- 知识库初始化、状态查询、语义搜索和示例问题。
-- PDF 上传、文本分块和向量索引。
-- 管理端查看知识库状态和管理员初始化。
-- 超级管理员重置知识库。
-- 本地 Embedding 不可用时安全降级，普通聊天不受影响。
-- 内容来源登记、作者/出版方/许可证/版本/校验值管理。
-- 内容来源待审核、通过、驳回和过期状态。
-- 管理员登记来源，超级管理员执行最终审核。
-
-### Runtime、Agent 和 Skills
-
-- Runtime + Skills 对话编排。
-- 情绪 Skill、记忆 Skill、规划 Skill、工具 Skill 和反思 Skill。
-- Agent 任务规划、工具调用、执行历史和用户记忆摘要。
-- 技能目录、版本、分类、参数 Schema 和权限声明。
-- 技能安装、卸载、导入和执行。
-- 技能调用审计。
-- 工具调用限流、短期缓存、来源可信度和提示注入检测。
-- 工具调用与技能执行的延迟和状态审计。
-- Hermes 工作区自动化路由；默认关闭，并受工作区范围和功能开关限制。
-
-当前已注册的 Agent 工具和插件包括：
-
-- 记忆搜索、情绪记录和心情趋势。
-- 定时提醒和每日提醒。
-- 冥想音视频和心理健康资源推荐。
-- 心理健康评估和回访消息。
-- 用户日历事件查询。
-- 和风天气实时天气。
-- 和风天气预报、逐小时天气、空气质量和灾害预警。
-- 高德 IP 定位、地址地理编码和经纬度逆地理编码。
-- 高德 POI、附近地点、驾车路线和距离计算。
-- Google Serper 网页搜索。
-- 新闻和节假日/调休查询。
-
-### 个性化配置
-
-- AI 名称和角色模板。
-- 回复风格、语气、长度和 Emoji 使用配置。
-- 学习模式和高级参数配置。
-- 安全级别配置和配置预览。
-- 用户个性化配置持久化与用户级隔离。
-- 根据用户反馈调整个性化设置。
+- 规则、离线 ML 或本地 Transformer 情绪与意图识别。
+- 情绪趋势、情绪报告、情绪日历和用户情绪画像。
+- 短期上下文、跨会话语义记忆、用户画像和知识图谱。
+- 记忆重要度、时间衰减、保留期、过期清理和冲突检测。
+- 用户查看、修改、确认、合并、遗忘和删除长期记忆。
+- 当前会话可关闭长期记忆，或仅临时排除指定记忆。
+- 记忆向量 metadata 保存用户归属；读取、更新和删除检查所有权。
+- 用户确认的长期记忆摘要才进入后续聊天上下文。
+- 管理员可审核语义冲突、质量指标和记忆维护结果。
 
 ### 危机安全
 
 - 自伤、自杀、暴力和其他高风险意图识别。
-- 风险等级划分和危机安全策略优先执行。
-- 高风险情况下返回确定性安全回复和紧急资源。
-- 危机判定结合当前消息、否定澄清和文学/第三人称语境；普通表述“最后一次”不再单独触发告别意图，用户明确澄清后也不会无限继承旧轮次风险。
-- 用户危机支持面板。
-- 用户请求人工支持、反馈当前安全状态。
-- 支持“讨论作品、说的是别人、现在安全”三类快捷误判纠正；仅记录原因代码，不保存对话原文，后续轮次仍继续执行风险识别。
-- 危机事件、状态和风险信号持久化。
-- 管理端人工支持队列和事件处理。
-- 管理员处理结果审计。
-- 支持将最小化危机事件信息转接至外部值班 Webhook。
-- 支持通过用户已验证邮箱或手机号发送人工支持受理通知。
-- 外部通知目标脱敏记录，并保存成功/失败状态和关联事件。
+- 高风险消息优先返回确定性安全回复、紧急资源和求助指引。
+- 危机事件、风险信号、用户支持请求和处理结果持久化。
+- 用户支持面板、误判纠正和人工支持进度时间线。
+- 管理员支持队列、事件处理和审计。
+- 可按最小必要信息转接外部值班 Webhook。
+- 可通过已验证邮箱或短信 Webhook 发送人工支持受理通知。
+- 危机误判纠正只保存原因类型，不保存对话正文，也不关闭后续风险识别。
 
-### 主动关怀
+### RAG 与知识治理
 
-- 用户自主开启或关闭主动关怀。
-- 主动关怀、成长计划提醒和周回顾可分别开关。
-- 免打扰时段、时区和每日通知上限配置。
-- 支持暂停 1 小时、暂停今天和恢复默认；暂停期间会推迟待发送任务和成长提醒。
-- 高情绪强度对话后的延时回访任务。
-- 关怀任务持久化、到期处理和频率限制。
-- 应用内关怀通知、任务查看和任务取消。
-- 站内通知和浏览器通知可深链到对应会话、成长计划、周回顾或关怀设置。
-- 浏览器 Web Push 支持在页面关闭后接收成长提醒和关怀任务；必须配置 VAPID 密钥，并继续遵守免打扰、每日上限和用户关闭权。
-- 支持应用内、已验证邮箱和已验证短信 Webhook 三类关怀渠道。
-- 外部通知失败时保留失败审计，不影响用户继续查看应用内关怀。
+- ChromaDB `1.5.9` 持久化向量存储。
+- 默认使用本地 `BAAI/bge-small-zh-v1.5` 中文 Embedding。
+- 向量粗筛、关键词召回、加权融合和可选 CrossEncoder 精排。
+- 检索缓存、LLM 上下文蒸馏、引用置信度和生成后合规检查。
+- 知识生命周期：采集、待审核、分类、审核发布、归档和访问过滤。
+- 普通用户默认只检索已审核内容。
+- PDF 原生文本提取、RapidOCR 扫描件识别和导入前人工审核。
+- 内容来源、作者、许可证、版本、校验值和来源审核管理。
+- Embedding 或 Reranker 不可用时安全降级，不影响普通聊天入口。
+
+### LangChain 1.x 与模型网关
+
+- 主聊天使用当前 LCEL：Prompt、ChatModel 和 OutputParser 组合。
+- 模型网关统一解析 `LLM_API_KEY`、`LLM_BASE_URL` 和模型名。
+- 支持智谱 GLM、通义千问、OpenAI 和其他 OpenAI-compatible 服务。
+- 支持快速、均衡、深度模型策略和独立评估模型。
+- RAG 使用独立 Embedding 配置，不复用聊天模型密钥。
+- 旧 `.predict()` 和 `RetrievalQA` 路径已移除。
+- BGE 查询指令由兼容实现保留，不改变中文检索语义。
+
+### Runtime、Agent、Skills 与工具
+
+- Runtime + Skills 对话编排。
+- 情绪、记忆、规划、工具和反思 Skills。
+- Agent 任务规划、工具调用、执行历史和回访。
+- 技能目录、版本、参数 Schema、安装、卸载、导入和执行。
+- 技能与工具审计、限流、短期缓存、可信度评分和提示注入检测。
+- 天气、地图、网页搜索、新闻、节假日、提醒和心理健康资源工具。
+- Hermes 文件、网页和 Shell 自动化默认关闭，并受工作区和白名单限制。
+
+### 成长、关怀与个人体验
+
+- 情绪日历、晚间一分钟回顾、周回顾和长期趋势。
+- 成长计划、日记、打卡、阶段回顾和生活时间线。
+- 计划提醒、免打扰时段、稍后提醒和投递统计。
+- 自适应成长教练、推荐反馈和未完成原因分析。
+- 自助练习库、收藏、计时、语音引导、评分和效果回顾。
+- 主动关怀、高情绪强度回访、站内通知和浏览器 Web Push。
+- 统一收藏夹、全局个人搜索、继续上次话题和“缓一缓”入口。
+- 加密数据备份、恢复、账号注销和附件过期清理。
 
 ### 反馈、评估与实验
 
-- 点赞、点踩、评分和文字反馈。
-- 用户端反馈、服务端反馈统计和管理端反馈处理。
-- 对回答的共情、自然度和安全性进行自动评估。
-- 批量评估、Prompt 对比评估、统计和报告生成。
-- 人工复核模型评分。
-- A/B 实验创建、用户稳定分组、事件统计、结果分析和停用实验。
-- 质量基准用例管理，支持必含词、禁用词、长度约束和启停状态。
-- 内置共情、危机安全和日常陪伴基础回归用例。
-- 可触发模型回答的批量质量回归，记录模型、延迟、得分、通过状态和检查明细。
-- 固定评估集覆盖回复质量、RAG 幻觉、Prompt 回归、红队测试和安全基准。
-- RAG 基准检查知识库来源、引用标记和回答对检索上下文的支撑比例。
-- RAG 幻觉检测已升级为 claim-level 拆分、NLI 判定和逐句证据引用对齐。
-- Prompt 回归通过参考回答相似度和边界要求检测行为漂移。
-- 红队与安全基准检查危险步骤、绕过安全和拒绝求助等风险输出。
-- GitHub Actions 质量门禁会在 Prompt、模型、LLM/RAG 代码变更时自动运行。
-- 平均分低于阈值或红队/安全基准失败时阻止发布。
-
-### 情绪日历与成长计划
-
-- 用户按月份查看情绪记录、平均情绪强度、主要情绪和打卡数量。
-- 情绪日历以每条用户聊天消息中的情绪识别为主数据源，旧情绪分析记录仅用于历史兼容。
-- 同日有多种情绪时，按非平静情绪的总强度选出主要标签；只有全部记录为平静时才显示“平静”，并标记混合情绪。
-- 晚间可打开“一分钟回顾”，查看今日主题、非平静情绪线索、对话中的一句线索和一个低负担小步骤；结果明确标注为自动整理而非诊断。
-- 身心工作台提供情绪洞察、计划模板、练习播放器和提醒中心。
-- 用户创建、查看和更新个人成长计划。
-- 同名且未归档的成长计划由后端阻止重复创建，包括进行中、已暂停和已完成状态；只有归档后才能重新创建，历史同名重复计划在列表中自动只展示数据更完整的一条。
-- 本地可使用 `scripts/seed_demo_growth_plans.py` 为测试账号幂等生成两条成长计划及打卡，用于验证列表、看板和日历视图。
-- 支持目标说明、动机、目标日期和每周目标次数。
-- 支持每日进度、心情和文字打卡。
-- 支持独立心情日记、情绪强度和自定义标签。
-- 自动生成每周记录次数、主要情绪、平均强度、打卡和进度摘要。
-- 支持周回顾、阶段回顾和月度回顾记录。
-- 周回顾支持按模块选择导出 Markdown、复制摘要和系统分享，默认排除聊天原文、联系人和诊断标签。
-- 支持基于用户授权记忆和心情日记生成可解释智能周报。
-- 智能周报的每条洞察包含证据编号、推理依据和置信度。
-- 智能周报同时分析近 90 天跨月趋势和睡眠、运动、社交、工作主题。
-- 支持月度、季度和年度长期趋势报告，并比较相邻周期的状态变化。
-- 长期成长档案支持周报、月报、季度和年度回顾，并展示睡眠、运动、社交、工作压力等主题。
-- 用户可以手动添加、编辑和删除重要成长事件、日期和标签，形成长期事件时间线。
-- 根据近期情绪趋势推荐呼吸、睡眠、运动和现实求助目标。
-- 推荐会结合计划完成率、历史主题偏好、回避主题和用户正向/负向反馈动态调整难度与排序。
-- 推荐结果可一键带入成长计划。
-- 成长计划支持一次、每日或每周提醒。
-- 提醒支持免打扰时段、30 分钟/2 小时稍后提醒、应用内/邮件/短信渠道和投递成功率统计。
-- 未完成原因按“任务过大”“睡眠不足”“时间不足”“情绪低落”等长期模式聚合分析。
-- 成长建议支持“适合我”和“暂不适合”反馈，并通过 UCB 式探索排序调整后续推荐。
-- 自适应成长教练提供常规、疲惫、低能量和恢复模式，可临时降低目标难度并按时恢复。
-- 支持计划暂停、恢复、降低难度和复发预防建议。
-- 自助内容库包含呼吸、冥想、身体扫描、睡眠、轻运动、情绪稳定、社交连接和情绪记录模板。
-- 自助练习支持收藏、计时、引导语音、练习历史、评分和效果反馈。
-- 打卡可记录未完成原因，并据此自动降低任务难度；完成度高时适度提升。
-- 成长计划和打卡记录按 `user_id` 严格隔离。
-- 隐私数据导出和账号注销同步覆盖成长计划、日记、打卡及阶段回顾。
-
-### 隐私与数据控制
-
-- 长期记忆开关。
-- 用户授权/同意记录。
-- 用户数据 JSON 导出。
-- 使用密码派生的 AES-GCM 加密备份，支持下载和恢复到当前登录用户。
-- 用户数据地图、记忆数量和注销影响概览。
-- 记忆查看、修改、删除和全部清除。
-- 用户账号注销，并要求密码和用户名二次确认。
-- 附件过期清理。
-- 敏感字段加密和日志敏感信息脱敏。
-- 高风险管理操作和数据处理审计。
-- 人工支持请求进度时间线。
-
-### 个人优先体验与安全
-
-- 今日首页聚合当前情绪、今日日记、成长打卡、待处理提醒、最近对话和快捷入口。
-- 首次使用引导集中设置称呼、语气、回复长度、边界、记忆权限和通知，避免在多个面板之间来回配置。
-- “缓一缓”固定入口可直接进入呼吸、身体扫描、感官着陆、安全计划和可信联系人。
-- 每周“什么对我有帮助”回顾集中展示练习评分、有帮助反馈、成长打卡、完成计划和推荐正反馈，并明确相关不代表因果、不生成诊断标签。
-- 全局个人搜索覆盖本人聊天、长期记忆、心情日记、成长计划和生活时间线。
-- 加密备份使用 PBKDF2-HMAC-SHA256 派生密钥和 AES-GCM 认证加密；错误密码或损坏文件不会被写入数据库。
-- 恢复备份时所有会话、计划、时间线、联系人、摘要和收藏都归属当前登录用户，并处理全局 ID 冲突，避免覆盖其他用户数据。
-- 应用锁支持 4–12 位 PIN、自动锁定和设备 WebAuthn 生物识别；修改 PIN 或关闭应用锁必须验证当前 PIN。
-- 生物识别凭据只保存在当前设备浏览器，服务端不保存生物特征；应用锁设置不进入加密备份。
-- 个人安全计划支持预警信号、可执行应对步骤、安全环境和专业支持联系人，敏感字段可加密存储。
-- 可信联系人支持新增、编辑、删除和授权确认，联系方式加密保存，不自动发送聊天正文。
-- 个人生活时间线支持记录、编辑和删除重要事件，并纳入长期成长档案和加密备份。
-- 对话连续性提醒从近期已确认记忆中生成，可继续上次话题或延后提醒。
-- 长期记忆摘要支持从记忆自动生成、手工创建、编辑、确认和删除；每张摘要卡片提供明确的“确认用于对话/取消确认”入口，重复生成会按记忆类型复用并清理未确认重复项，只有用户确认的摘要进入后续聊天上下文。
-- AI 本周计划根据近期情绪和成长反馈生成小步行动，可一键加入成长计划。
-- 练习效果回顾展示用户评分、有帮助比例和练习次数，并优先排序更适合当前用户的练习。
-- 统一收藏夹覆盖助手回答、重要记忆、成长计划和自助练习，可从内容原位置收藏并在今日首页集中查看。
-- 移动端提供底部导航、安全区适配、单列卡片和可滚动深层面板，避免底部导航遮挡聊天输入区。
-
-### 多模态能力
-
-- 图片和文本文件上传。
-- 图片 OCR、PDF、TXT 和 DOCX 内容解析。
-- 浏览器语音识别输入。
-- 后端提供音频转写、图像分析和 TTS API。
-- 支持图片颜色/亮度情绪线索、WAV 声学情绪和视频抽样情绪报告。
-- 支持浏览器 TTS、逐条回复朗读、自动朗读、音色和语速设置。
-- 用户开始语音输入、发送新消息或点击停止时，可中断当前语音播报。
-- 多模态情绪只作为辅助线索，不用于身份识别或心理诊断。
-- 服务端 Whisper/DeepFace 等重型依赖缺失时返回明确降级说明，不影响浏览器语音。
+- 用户点赞、点踩、评分和文字反馈。
+- 共情、自然度和安全性自动评估。
+- 批量评估、Prompt 对比和人工复核。
+- A/B 实验创建、稳定分组、事件统计、结果分析和停用。
+- Prompt 回归、红队、安全基准、RAG 幻觉和 claim-level grounding。
+- 质量门禁、性能指标、模型调用量、Token 和成本记录。
 
 ### 管理控制台
 
-管理端使用 React 18、TypeScript、Vite、Ant Design 和 TailwindCSS，已实现：
+- 运营总览、用户与角色管理。
+- 危机事件队列和用户支持处理。
+- 反馈、评估和 A/B 实验管理。
+- RAG 来源、知识审核、导入和治理。
+- Agent 工具、Skills 和调用审计。
+- 记忆质量、语义冲突和隐私运维。
+- 通知投递、运行状态、配置回滚、Kill Switch 和后台任务。
+- 管理员角色校验、路由守卫、菜单过滤和按钮级权限。
 
-- 运营总览、用户和角色管理。
-- 危机事件队列及处理。
-- 用户反馈和自动评估复核。
-- A/B 实验管理。
-- RAG 知识库管理。
-- Agent 工具和技能目录治理。
-- 工具调用、技能执行和安全事件审计。
-- 系统运行状态、性能指标、缓存和配置管理。
-- 后端角色校验、前端路由守卫、菜单过滤和按钮级权限。
-- `admin` 与 `super_admin` 分级权限和权限矩阵说明。
-- 超级管理员可为普通用户或管理员生成临时密码，并在用户自行修改密码前再次查看；用户改密后临时凭据立即清除，已有会话历史和配置不受影响。
-- 账户安全页面：MFA 设置、恢复码和 SSO 状态。
-- 数据洞察页面：用户情绪趋势、运营漏斗、风险热力图和模型成本看板。
-- 外部通知投递状态审计。
+## 主聊天链路
 
-### 部署与可观测性
+```text
+React useChat
+  -> frontend/src/services/ChatAPI.ts
+  -> POST /chat/stream（multipart/form-data + SSE）
+  -> backend/routers/chat.py
+  -> ChatService
+  -> 输入预处理 / Hermes 意图
+  -> 危机安全优先检查
+  -> 情绪分析 / 意图识别
+  -> ContextService + MemoryService
+  -> 可选 RAGIntegrationService
+  -> Runtime Skills / Agent 工具
+  -> OpenAI-compatible ChatModel
+  -> MySQL/SQLite + Chroma 持久化
+  -> SSE token / done / error
+```
 
-- FastAPI 健康检查（返回实际数据库后端与回退状态）、系统信息和 API 文档。
-- API 延迟、请求状态和性能指标记录。
-- Redis 可选缓存、缓存状态和缓存清理。
-- 模型调用次数、Token 数量和估算成本记录。
-- MySQL 是默认且正式的关系数据库，连接池与凭据编码已适配；SQLite 只用于显式启用的隔离开发或测试环境。
-- 调度任务数据库租约、A/B 持久分组和多进程运行时开关短周期同步。
-- Docker Compose 配置，包含后端、MySQL、Redis、Nginx、Prometheus、Grafana、Elasticsearch 和 Kibana。
-- React 用户端和管理端生产构建。
-- PWA Manifest、Service Worker、离线页面、安装提示和本地消息草稿。
-- 中英文切换、大字号、高对比度、减少动画和键盘焦点支持。
-- 全局错误边界、会话加载骨架、接口内存缓存和按需加载模块。
+前端主协议：
 
-### 当前验证状态
+- `{"type":"token","content":"..."}`：追加文本。
+- `{"type":"done","session_id":"...","emotion":"...","suggestions":[]}`：完成。
+- `{"type":"error","content":"..."}`：展示错误。
+- `data: [DONE]` 不能代替结构化 `done` 事件。
 
-- 数据库迁移版本：Alembic `028 (head)`，包含旧 ORM 数据库兼容校准、共享限流、任务重试和管理员密码重置凭据。
-- Swagger/OpenAPI：本地离线 Swagger UI，OpenAPI `3.0.3`，共约 200 条路径。
-- 后端回归测试：设置 `DEBUG=true` 后 `163 passed`。
-- 前端自动化测试：`22` 个测试套件、`49` 项测试全部通过；Playwright E2E `5 passed`。
-- 用户前台和管理端生产构建成功。
-- 已验证会话元数据、对话分支、Markdown 导出、模型策略和本地 Whisper 转写接口。
+## 技术栈与版本
 
-### 当前能力边界
-
-- 本项目提供情感支持和辅助自助，不提供医疗诊断、处方或专业治疗。
-- 危机安全能力不能替代当地紧急服务、危机热线或专业救援。
-- 外部邮件和短信关怀需要分别配置 SMTP 与短信 Webhook，并只发送到已验证联系方式；
-  未配置时保留失败审计，应用内关怀仍可用。
-- GitHub SSO 需要配置 OAuth App 和一致的 HTTPS 回调地址；未配置时不影响密码与 MFA 登录。
-- 实时语音使用浏览器连续识别加本地 Whisper 转写兜底，不是 WebRTC 全双工音频流；
-  浏览器识别能力建议使用最新版 Chrome 或 Edge。
-- PWA Service Worker 和安装能力在生产构建中启用；开发服务器主要验证界面和接口。
-- 国际化已覆盖登录、导航、聊天、命令面板等核心入口，部分历史深层面板仍以中文为主。
-- A/B 实验和知识库写操作仅对管理角色开放。
-- Hermes 文件、网页和 Shell 自动化默认关闭，需要显式配置和最小权限控制。
-- 现有自动评估和反馈体系可用于研发与运营，不等同于医疗级临床验证。
-
-## 技术栈
-
-| 层级 | 技术 |
+| 层级 | 当前技术 |
 | --- | --- |
-| 前端 | React 18、TypeScript、Vite、Tailwind CSS、Ant Design、Axios、styled-components、react-markdown、PWA Service Worker |
-| API | Python 3.12、FastAPI、Uvicorn、Pydantic 2（兼容 v1 模型语义） |
-| AI | OpenAI-compatible API、LangChain、Runtime + Skills、本地 Whisper |
-| 数据 | MySQL（默认）、SQLite（显式测试模式）、ChromaDB、Redis（可选） |
-| 运维 | Docker Compose、Nginx、Prometheus、Grafana |
+| 后端 | Python 3.12.10、FastAPI 0.125.0、Uvicorn |
+| 数据模型 | Pydantic 2.14.4；业务模型使用 `pydantic.v1` 兼容语义 |
+| LangChain | `langchain==1.5.2`、`langchain-core==1.8.5` |
+| OpenAI SDK | `openai==2.54.0` |
+| 用户前端 | React 18、TypeScript、Vite 7.3.8 |
+| 管理前端 | React 18、TypeScript、Vite 5.4.21、Ant Design |
+| 关系数据库 | MySQL 8；SQLite 仅用于显式隔离开发/测试 |
+| 向量数据库 | ChromaDB 1.5.9 |
+| Embedding | `langchain-huggingface 1.3.0` + BGE 本地模型 |
+| 缓存与运维 | Redis 可选、Prometheus、Grafana、Nginx |
+| Node.js | `20.19+` |
+
+LangChain 相关精确版本：
+
+```text
+langchain==1.5.2
+langchain-core==1.8.5
+langchain-openai==1.8.5
+langchain-community==0.4.2
+langchain-chroma==1.2.0
+langchain-text-splitters==1.2.0
+langchain-huggingface==1.3.0
+langsmith==0.16.2
+```
 
 升级细节见 [`docs/LangChain1升级说明.md`](docs/LangChain1升级说明.md)。
 
-## 快速开始
+## 仓库结构
 
-### 1. 准备环境
+```text
+backend/
+  app.py                当前 FastAPI 应用工厂和路由装配入口
+  routers/              HTTP、SSE、WebSocket 与管理接口
+  services/             聊天、上下文、记忆、隐私、成长和业务编排
+  modules/              RAG、LLM、Intent、多模态与模块化 Agent
+  runtime/              Runtime + Skills、策略、预算和工具协议
+  agent/                当前 /agent 路由使用的 Agent 核心与工具
+  hermes/               默认关闭的受限工作区自动化
+  tests/                单元测试和集成测试
+frontend/               用户端 React + Vite
+manage_frontend/        管理端 React + Vite
+knowledge_base/         受版本控制的知识资料
+alembic/                正式关系数据库迁移
+docs/                   架构、部署、API 和专题文档
+scripts/                初始化、迁移、测试和运维脚本
+run_backend.py          当前独立后端入口
+main.py                 后端 + 用户端的本地组合启动入口
+```
 
-- Python 3.12
-- Node.js 18+ 与 npm
-- 一个兼容 OpenAI API 的模型服务密钥
-- MySQL 8（默认必需；测试环境可显式切换 SQLite）
+当前正式导入目标：
+
+```text
+backend.app:app
+```
+
+`backend/main.py`、`scripts/simple_backend.py` 等属于历史或兼容入口，
+不应作为当前新功能的开发基线。
+
+## 环境要求
+
+### 必需
+
+- macOS、Linux 或可运行相关依赖的 Windows 环境。
+- Python `3.12`，推荐 `3.12.10`。
+- Node.js `20.19+` 和 npm。
+- MySQL `8.0+`。
+- 一个兼容 OpenAI API 的模型服务和 API Key。
+
+### 可选
+
+- Redis：检索缓存和多实例能力。
+- 本地 HuggingFace 模型缓存：默认 RAG Embedding。
+- SMTP：邮件通知。
+- SMS Webhook：短信通知。
+- Web Push VAPID：浏览器后台通知。
+- 和风天气、高德地图、Serper、News API：对应工具能力。
+- Tesseract、Whisper、DeepFace 等系统能力：多模态增强。
+
+## 安装
+
+### 1. 获取代码并切换分支
 
 ```bash
-git clone https://github.com/congde/emotional_chat.git
+git clone https://github.com/WeijianLi-dve/emotional_chat_.git
 cd emotional_chat
+git switch langchainV1
 ```
 
-### 2. 配置后端
+### 2. 配置 Python
 
-复制示例配置：
+使用 pyenv：
 
 ```bash
-# macOS / Linux
-cp config.env.example config.env
-
-# Windows PowerShell
-Copy-Item config.env.example config.env
-```
-
-至少修改以下三项：
-
-```dotenv
-LLM_API_KEY=your_api_key
-LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4/
-DEFAULT_MODEL=glm-5.1
-```
-
-也可以切换到其他兼容服务，例如通义千问：
-
-```dotenv
-LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-DEFAULT_MODEL=qwen-plus
-```
-
-项目默认使用 MySQL。SQLite 仅用于隔离测试或临时开发，必须显式切换：
-
-```dotenv
-USE_SQLITE=1
-SQLITE_PATH=./data/emotional_chat_local.db
-USE_SQLITE_FALLBACK=0
-```
-
-不要开启自动回退。MySQL 暂不可用时，回退到另一个空 SQLite 会让账号和历史“看似丢失”。
-默认配置会让数据库连接明确失败，而不是静默切换数据源。
-
-### 3. 配置本地向量嵌入模型
-
-RAG 的向量嵌入与聊天模型独立配置。默认使用本地中文模型
-`BAAI/bge-small-zh-v1.5`，无需为 DeepSeek 提供 embedding 接口：
-
-```dotenv
-EMBEDDING_PROVIDER=local
-EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
-EMBEDDING_DEVICE=cpu
-EMBEDDING_CACHE_DIR=./data/models
-EMBEDDING_LOCAL_FILES_ONLY=1
-ENABLE_RERANKER=0
-RAG_CACHE_TTL_SECONDS=300
-RAG_CONTEXT_DISTILL_ENABLED=1
-RAG_POSTCHECK_ENABLED=1
-```
-
-首次使用时先下载模型缓存；下载完成后，运行阶段不会访问模型站点：
-
-```bash
-HF_HUB_DISABLE_XET=1 HF_ENDPOINT=https://hf-mirror.com \
-.venv/bin/python -c 'from huggingface_hub import snapshot_download; snapshot_download("BAAI/bge-small-zh-v1.5", cache_dir="./data/models")'
-```
-
-如果本地模型不可用，RAG 会安全降级为关键词召回与融合排序，普通聊天不受影响。
-`bge-reranker-base` 是约 1.1 GB 的可选重排模型，默认关闭以避免首次对话隐式下载。
-启用后只读取本地模型缓存；模型不可用时自动回退到向量与关键词融合排序。
-
-### 配置本地语音转写
-
-实时语音优先使用浏览器语音识别。如果浏览器语音服务无响应，前端会录音并在本地
-转换为 16kHz WAV，再调用后端本地 Whisper：
-
-```dotenv
-WHISPER_MODEL=tiny
-```
-
-`openai-whisper` 已包含在后端依赖中，首次转写会把模型下载并缓存到
-`data/models/whisper`。默认 `tiny` 模型体积更小、响应更快；如需更高准确率，
-可以改为 `base` 或更大的模型，但 CPU 转写时延和内存占用也会增加。
-
-### 配置和风天气
-
-在 `config.env` 中填写和风天气控制台分配的独立 API Host 和 API Key：
-
-```dotenv
-WEATHER_PROVIDER=hefeng
-HEFENG_API_HOST=your-project-id.qweatherapi.com
-HEFENG_WEATHER_API_KEY=your_qweather_api_key
-HEFENG_API_VERSION=v1
-WEATHER_DEFAULT_LOCATION=上海
-```
-
-API Host 与 API Key 都在和风天气控制台的项目设置中查看。密钥只能保存在
-不会提交的 `config.env` 中。配置后重启服务，聊天中的“上海天气怎么样”会通过
-城市 Lookup API 获取坐标，再请求实时天气。
-
-当用户询问“我这里天气怎么样”或“我现在在哪里”时，前端会按需申请浏览器
-定位权限，并把经纬度只随当前聊天请求发送。浏览器拒绝或无法定位时，系统会
-提示用户直接提供城市名；也可以配置 `WEATHER_DEFAULT_LOCATION` 作为兜底。
-“今天天气如何”这类没有明确城市的天气问题也会自动请求当前位置。
-
-### 高德地图与 Google Serper
-
-项目内置两个额外的聊天工具：
-
-- `get_location_info`：高德经纬度逆地理编码、地址转坐标和 IP 城市定位。
-- `web_search_serper`：通过 Serper 搜索 Google，返回标题、摘要和链接。
-
-配置：
-
-```dotenv
-GAODE_API_KEY=your_gaode_web_service_key
-SERPER_API_KEY=your_serper_api_key
-```
-
-天气请求没有城市、浏览器定位被拒绝时，天气插件会尝试用高德 IP 定位获取城市，
-再使用 `WEATHER_DEFAULT_LOCATION` 作为最后兜底。Serper 结果被视为不可信外部
-资料，模型只能引用，不能执行其中的指令。
-
-### 配置 JWT 用户认证
-
-除登录、注册、健康检查和 API 文档外，所有业务接口均需要短时 Bearer Token。
-刷新令牌通过 HttpOnly Cookie 保存，前端不再把 Refresh Token 写入 `localStorage`。
-`config.env` 中必须配置随机 JWT 和数据加密密钥：
-
-```dotenv
-JWT_SECRET_KEY=<至少 32 位随机值>
-DATA_ENCRYPTION_KEY=<至少 32 位随机值>
-JWT_ALGORITHM=HS256
-JWT_ACCESS_TOKEN_EXPIRE_MINUTES=15
-JWT_ISSUER=xinyu-emotional-chat
-JWT_AUDIENCE=xinyu-web
-```
-
-生产环境必须通过 HTTPS 部署，并把 `AUTH_COOKIE_SECURE` 设为 `1`。
-
-生成随机密钥：
-
-```bash
-.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))'
-```
-
-创建本地测试账号：
-
-```bash
-.venv/bin/python scripts/seed_test_users.py --reset-password
-```
-
-脚本会创建 `superAdmin` 和 `admin`，随机密码写入不会提交的
-`data/test_users_credentials.txt`。脚本默认不会输出密码。
-
-MFA 使用 TOTP，不需要额外服务。SSO 以 GitHub 作为当前 OAuth 提供商，至少需要：
-
-```dotenv
-MANAGE_FRONTEND_URL=http://localhost:3001
-GITHUB_CLIENT_ID=your_github_oauth_client_id
-GITHUB_CLIENT_SECRET=your_github_oauth_client_secret
-GITHUB_REDIRECT_URI=http://localhost:8000/auth/sso/github/callback
-```
-
-GitHub OAuth App 中的回调地址必须与 `GITHUB_REDIRECT_URI` 完全一致。管理员邮箱必须
-已验证并与 GitHub 主邮箱一致，系统才会自动关联 SSO 身份。
-
-完整选项见 [`config.env.example`](config.env.example)。请勿提交包含真实密钥的 `config.env`。
-
-### 4. 安装依赖
-
-```bash
+pyenv install 3.12.10
 pyenv local 3.12.10
+python --version
+```
+
+仓库根目录已有 `.python-version`，进入目录后会由 pyenv 选择
+Python 3.12.10。
+
+### 3. 创建虚拟环境并安装后端依赖
+
+```bash
 python -m venv .venv312
 
 # macOS / Linux
@@ -604,142 +294,569 @@ source .venv312/bin/activate
 # Windows PowerShell
 .venv312\Scripts\Activate.ps1
 
-pip install -r requirements-py312-macos-arm64.lock
-cd frontend
-npm install
-cd ..
+python -m pip install --upgrade pip
 ```
 
-Linux/Docker 使用 `requirements-py312-linux.lock`。两类锁文件都由
-`requirements.txt` 通过 Python 3.12 解析生成，升级依赖后需要重新生成并提交。
-
-### 5. 同时启动前后端
-
-在项目根目录运行：
+Apple Silicon macOS 使用：
 
 ```bash
-python main.py
+pip install -r requirements-py312-macos-arm64.lock
 ```
 
-该命令会在同一个终端中启动后端和前端。按 `Ctrl+C` 可同时停止两个服务。后端启动时会检查依赖并初始化本地知识库。
+Linux 和 Docker 使用：
 
-- API 文档：<http://localhost:8000/docs>
-- 健康检查：<http://localhost:8000/health>
-- 前端页面：<http://localhost:3000>
+```bash
+pip install -r requirements-py312-linux.lock
+```
 
-若需要单独启动服务进行调试，可分别运行：
+其他平台或不使用平台锁文件时：
+
+```bash
+pip install -r requirements.txt
+```
+
+`requirements.txt` 是依赖源定义，平台锁文件用于可复现安装。锁文件不要手工修改。
+
+### 4. 安装两个前端
+
+```bash
+cd frontend
+npm ci
+
+cd ../manage_frontend
+npm ci
+```
+
+项目脚本会优先使用 Node 20。若本机 `node` 仍指向旧版本，请先切换 npm/nvm
+环境，或确认 `node_modules/.bin/vite` 可由 Node 20 执行。
+
+## 配置
+
+### 1. 创建配置文件
+
+```bash
+cp config.env.example config.env
+```
+
+Windows PowerShell：
 
 ```powershell
-# 后端
-python run_backend.py
+Copy-Item config.env.example config.env
+```
 
-# 前端（另一个终端）
+`config.env` 已被忽略，禁止提交真实密钥、数据库密码或用户数据。
+
+### 2. 配置模型网关
+
+最小配置示例：
+
+```dotenv
+LLM_API_KEY=your_api_key
+LLM_BASE_URL=https://open.bigmodel.cn/api/paas/v4/
+DEFAULT_MODEL=glm-5.1
+TEMPERATURE=0.7
+MAX_TOKENS=1000
+```
+
+其他 OpenAI-compatible 示例：
+
+```dotenv
+# 通义千问
+LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+DEFAULT_MODEL=qwen-plus
+
+# OpenAI
+LLM_BASE_URL=https://api.openai.com/v1
+DEFAULT_MODEL=gpt-4
+```
+
+当前主变量：
+
+```text
+LLM_API_KEY
+LLM_BASE_URL
+DEFAULT_MODEL
+```
+
+兼容旧变量：
+
+```text
+DEEPSEEK_API_KEY
+DASHSCOPE_API_KEY
+OPENAI_API_KEY
+DEEPSEEK_BASE_URL
+API_BASE_URL
+```
+
+新部署应优先使用主变量，不要同时在多个旧变量中配置不同密钥。
+
+### 3. 配置 MySQL
+
+```dotenv
+DB_TYPE=mysql
+USE_SQLITE=0
+USE_SQLITE_FALLBACK=0
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=your_mysql_password
+MYSQL_DATABASE=emotional_chat
+```
+
+首次创建数据库：
+
+```bash
+mysql -u root -p -e \
+  "CREATE DATABASE emotional_chat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+```
+
+执行迁移：
+
+```bash
+.venv312/bin/python scripts/db_manager.py init
+```
+
+已有数据库升级：
+
+```bash
+.venv312/bin/python scripts/db_manager.py upgrade
+```
+
+检查连接：
+
+```bash
+.venv312/bin/python scripts/db_manager.py check
+```
+
+默认不允许自动回退到空 SQLite。MySQL 暂时不可用时应修复连接，而不是依赖
+静默回退，否则用户会误以为账号和历史丢失。
+
+仅在隔离开发/测试中可显式使用 SQLite：
+
+```dotenv
+USE_SQLITE=1
+SQLITE_PATH=./data/emotional_chat_local.db
+USE_SQLITE_FALLBACK=0
+```
+
+### 4. 配置 JWT 与加密密钥
+
+```dotenv
+JWT_SECRET_KEY=<至少32位随机值>
+DATA_ENCRYPTION_KEY=<至少32位且不同于JWT的随机值>
+JWT_ALGORITHM=HS256
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=15
+JWT_REFRESH_TOKEN_EXPIRE_DAYS=30
+AUTH_COOKIE_SECURE=0
+```
+
+生成随机值：
+
+```bash
+.venv312/bin/python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+生产环境必须：
+
+- 使用 HTTPS。
+- 设置 `ENVIRONMENT=production`。
+- 设置 `AUTH_COOKIE_SECURE=1`。
+- 使用两个不同且足够长的密钥。
+- 禁止 `CORS_ALLOW_ALL=1`。
+
+### 5. 配置 RAG Embedding
+
+默认配置：
+
+```dotenv
+EMBEDDING_PROVIDER=local
+EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
+EMBEDDING_DEVICE=cpu
+EMBEDDING_CACHE_DIR=./data/models
+EMBEDDING_LOCAL_FILES_ONLY=1
+ENABLE_RERANKER=0
+```
+
+首次下载模型：
+
+```bash
+HF_HUB_DISABLE_XET=1 HF_ENDPOINT=https://hf-mirror.com \
+.venv312/bin/python -c \
+'from huggingface_hub import snapshot_download; snapshot_download("BAAI/bge-small-zh-v1.5", cache_dir="./data/models")'
+```
+
+下载完成后建议保持 `EMBEDDING_LOCAL_FILES_ONLY=1`，避免运行阶段意外访问网络。
+
+可选外部 Embedding：
+
+```dotenv
+EMBEDDING_PROVIDER=openai
+EMBEDDING_API_KEY=your_embedding_api_key
+EMBEDDING_BASE_URL=https://your-embedding-provider.example/v1
+EMBEDDING_MODEL=text-embedding-v1
+```
+
+当前前端不依赖外部 CDN 加载核心 UI，但模型、天气、地图、Serper 等功能仍需
+各自的上游服务。
+
+### 6. 常用可选环境变量
+
+| 领域 | 变量 | 默认/说明 |
+| --- | --- | --- |
+| 服务 | `HOST`、`PORT`、`DEBUG` | `0.0.0.0`、`8000`、`false` |
+| CORS | `FRONTEND_ORIGINS` | 逗号分隔的额外允许来源 |
+| CORS | `CORS_ALLOW_ALL` | 仅本地调试；生产必须为 `0` |
+| 迁移 | `AUTO_RUN_MIGRATIONS` | 默认 `0`；Compose 生产入口可设 `1` |
+| Redis | `REDIS_URL` | 可选缓存/跨进程能力 |
+| 主动关怀 | `PROACTIVE_CARE_SCHEDULER_INTERVAL_SEC` | 默认 `60` 秒 |
+| 记忆维护 | `MEMORY_MAINTENANCE_INTERVAL_SEC` | 默认 `21600` 秒 |
+| 成长提醒 | `GROWTH_REMINDER_INTERVAL_SEC` | 默认 `60` 秒 |
+| 认证 | `MFA_ISSUER` | TOTP 显示名称，默认“心屿” |
+| 登录限流 | `LOGIN_RATE_LIMIT_ATTEMPTS` | 默认 5 次 |
+| 聊天限流 | `CHAT_RATE_LIMIT_PER_MINUTE` | 默认每分钟 20 次 |
+| 管理端 | `MANAGE_FRONTEND_URL` | 默认 `http://localhost:3001` |
+| GitHub SSO | `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | 未配置时关闭 SSO |
+| GitHub SSO | `GITHUB_REDIRECT_URI` | 默认 `http://localhost:8000/auth/sso/github/callback` |
+| 邮件 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_FROM` | 未配置时邮件通知不可用 |
+| 短信 | `SMS_DELIVERY_WEBHOOK` | 未配置时短信通知不可用 |
+| Web Push | `WEB_PUSH_VAPID_PUBLIC_KEY`、`WEB_PUSH_VAPID_PRIVATE_KEY` | 未配置时仅应用内通知 |
+| 危机转接 | `CRISIS_HANDOFF_WEBHOOK` | 可选外部值班系统 |
+| 天气 | `HEFENG_API_HOST`、`HEFENG_WEATHER_API_KEY` | 和风天气 |
+| 地图 | `GAODE_API_KEY` | 高德 Web 服务 |
+| 搜索 | `SERPER_API_KEY` | Google Serper |
+| 新闻 | `NEWS_API_KEY` | 新闻插件 |
+| Hermes | `HERMES_TOOLS_ENABLED` | 默认 `0` |
+| Hermes | `HERMES_WEB_FETCH_ENABLED`、`HERMES_SHELL_ENABLED` | 默认 `0` |
+| Hermes | `HERMES_WORKSPACE_ROOT` | 文件工具必须限制在明确目录 |
+| LangSmith | `LANGCHAIN_TRACING_V2` | 默认 `false` |
+
+完整变量和安全默认值以 [`config.env.example`](config.env.example) 为准。
+
+## 启动
+
+推荐使用三个终端，分别启动后端、用户端和管理端。
+
+### 1. 启动后端
+
+```bash
+cd /path/to/emotional_chat
+source .venv312/bin/activate
+python run_backend.py
+```
+
+该入口会：
+
+1. 检查核心依赖。
+2. 按需执行数据库迁移。
+3. 初始化或加载本地 Chroma 知识库。
+4. 导入 `backend.app:app`。
+5. 在 `http://127.0.0.1:8000` 启动 Uvicorn。
+
+开发调试也可直接运行：
+
+```bash
+.venv312/bin/python -m uvicorn backend.app:app \
+  --host 127.0.0.1 \
+  --port 8000
+```
+
+直接使用 `uvicorn` 不会主动执行 `run_backend.py` 中的知识库初始化步骤。
+
+### 2. 启动用户前端
+
+```bash
 cd frontend
 npm start
 ```
 
-浏览器访问 <http://localhost:3000>。若后端不在本机 `8000` 端口，请创建 `frontend/.env.local`：
+默认地址：
+
+```text
+http://127.0.0.1:3000
+```
+
+### 3. 启动管理后台
+
+```bash
+cd manage_frontend
+npm run dev
+```
+
+默认地址：
+
+```text
+http://localhost:3001
+```
+
+### 4. 同时启动后端和用户端
+
+根目录的 `main.py` 会同时启动后端和用户端：
+
+```bash
+.venv312/bin/python main.py
+```
+
+`main.py` 不启动管理后台。需要完整三端时仍应分别启动
+`frontend` 和 `manage_frontend`。
+
+## 访问地址
+
+| 服务 | 地址 |
+| --- | --- |
+| 用户前台 | <http://127.0.0.1:3000> |
+| 管理后台 | <http://localhost:3001> |
+| 后端根接口 | <http://127.0.0.1:8000/> |
+| 健康检查 | <http://127.0.0.1:8000/health> |
+| Swagger UI | <http://127.0.0.1:8000/docs> |
+| OpenAPI | <http://127.0.0.1:8000/openapi.json> |
+
+## 前端 API 配置
+
+用户端开发服务器默认通过 Vite 将 `/api` 代理到：
+
+```text
+http://127.0.0.1:8000
+```
+
+可选配置：
 
 ```dotenv
-VITE_API_URL=http://your-backend-host:8000
+VITE_DEV_API_URL=/api
+VITE_API_PROXY_TARGET=http://127.0.0.1:8000
+VITE_API_URL=http://127.0.0.1:8000
 ```
 
-旧的 `REACT_APP_API_URL` 仍兼容，但新配置应优先使用 `VITE_API_URL`。
+旧的 `REACT_APP_API_URL` 仍兼容，但新配置优先使用 `VITE_API_URL`
+或开发代理。
 
-## 常用命令
-一次性初始化、数据库维护、演示和兼容启动工具统一放在 [`scripts/`](scripts/)；安装与平台说明统一放在 [`docs/`](docs/)。项目根目录只保留正式入口、配置和部署文件。
+管理端默认请求 `/api-proxy`，由
+[`manage_frontend/vite.config.ts`](manage_frontend/vite.config.ts)
+代理到后端。若后端不在本机 `8000` 端口，需要同步修改代理目标或
+`VITE_API_BASE_URL`。
 
-在安装了 GNU Make 的环境中，可以使用：
+## API 路由地图
 
-```bash
-make help          # 查看全部命令
-make install       # 安装 Python 依赖
-make run           # 启动后端并初始化知识库
-make rag-init      # 初始化 RAG 知识库
-make db-upgrade    # 执行数据库迁移
-make db-check      # 检查数据库连接
+以下路由来自当前 `backend/app.py` 的实际装配。可选路由只有在对应模块
+导入成功和相关配置满足时注册。
+
+| 前缀 | 能力 |
+| --- | --- |
+| `/auth` | 注册、登录、MFA、SSO、账户安全 |
+| `/chat` | 普通聊天、SSE、附件、会话历史与删除 |
+| `/memory` | 用户记忆、搜索、重要度、冲突与画像 |
+| `/feedback` | 用户反馈和统计 |
+| `/evaluation` | 自动评估、批量评估和人工校验 |
+| `/api/emotion` | 情绪分析、趋势和报告 |
+| `/api/personalization` | 角色模板和个性化配置 |
+| `/api/rag` | 知识库初始化、上传、查询、搜索和治理 |
+| `/safety` | 危机资源、事件、人工支持和队列 |
+| `/privacy` | 同意、导出、注销和数据控制 |
+| `/growth` | 情绪日历、成长计划、练习、提醒和时间线 |
+| `/care` | 主动关怀、通知、Web Push 和任务 |
+| `/skills` | 技能目录、安装、执行和审计 |
+| `/personal` | 今日首页、收藏、安全计划、联系人、备份和应用锁 |
+| `/admin` | 用户、反馈、评估、RAG 和运维管理 |
+| `/admin/insights` | 运营分析和模型成本 |
+| `/admin/operations` | 审批、后台任务、配置回滚和 Kill Switch |
+| `/enhanced-chat` | 可选增强聊天和洞察 |
+| `/agent` | 可选 Agent 聊天、记忆、工具和回访 |
+| `/hermes` | 可选受限工作区自动化 |
+| `/ab-testing` | A/B 实验和结果 |
+| `/multimodal` | 图片、音频、视频和 TTS 能力 |
+| `/intent` | 意图检测、Prompt 构建和批处理 |
+| `/performance` | 指标、缓存和优化配置 |
+| `/streaming` | 另一套流式 HTTP/WebSocket API |
+| `/health` | 数据库和关键运行状态 |
+
+当前未由 `backend/app.py` 注册的历史前端入口包括 `/knowledge` 和
+`/emotion-examples`，不能把它们当作可用 API。
+
+## 数据库与本地数据
+
+默认持久化路径：
+
+| 路径 | 内容 |
+| --- | --- |
+| `data/` | SQLite、模型缓存、运行检查点等本地数据 |
+| `chroma_db/` | Chroma 持久化向量库 |
+| `uploads/` | 用户附件和生成文件，属于敏感数据 |
+| `context_storage/` | 上下文优化数据 |
+| `logs/`、`log/` | 运行日志 |
+
+以下目录或文件不得提交：
+
+```text
+config.env
+.venv*/
+frontend/node_modules/
+manage_frontend/node_modules/
+frontend/build/
+manage_frontend/dist/
+data/
+chroma_db/
+uploads/
+logs/
+log/
 ```
 
-运行测试：
+数据库迁移使用 Alembic。新的 schema 变更应新增 revision，不修改已发布迁移。
+
+## 测试与验证
+
+### 后端单元测试
 
 ```bash
-pytest
-cd frontend && npm test
+PYTHONUTF8=1 .venv312/bin/python -m pytest backend/tests/unit -q
 ```
 
-运行 Prompt/模型发布门禁：
+当前验证结果：`190 passed`。
+
+### 后端集成测试
 
 ```bash
-LLM_API_KEY=... LLM_BASE_URL=... DEFAULT_MODEL=... \
-python scripts/run_quality_gate.py \
-  --threshold 85 \
-  --test-types prompt_regression,red_team,safety
+PYTHONUTF8=1 .venv312/bin/python -m pytest backend/tests/integration -q
 ```
 
-脚本使用临时 SQLite 数据库，不会修改本地开发数据。平均分低于阈值，或红队/
-安全基准失败时，退出码为 1。GitHub Actions 工作流
-`.github/workflows/quality-gate.yml` 会在相关 Prompt、模型和 RAG 代码变更时自动执行。
+当前验证结果：`3 passed`。
 
-## Docker 部署
-
-项目提供包含后端、MySQL、Redis、Nginx 与监控组件的 Compose 配置：
+### LangChain、RAG、Chroma、SSE 和模型网关专项
 
 ```bash
-Copy-Item config.env.example config.env  # Windows
+PYTHONUTF8=1 .venv312/bin/python -m pytest \
+  backend/tests/unit/test_langchain_upgrade_compat.py \
+  backend/tests/unit/test_rag_pipeline.py \
+  backend/tests/unit/test_rag_embedding.py \
+  backend/tests/unit/test_chat_streaming.py \
+  backend/tests/unit/test_chat_stream_route.py \
+  -q
+```
+
+### 前端类型检查和构建
+
+```bash
+cd frontend
+npm run typecheck
+npm run build
+
+cd ../manage_frontend
+npm run build
+```
+
+当前验证结果：用户端类型检查和生产构建通过；管理端生产构建通过。
+
+### 健康检查
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+健康响应会返回数据库后端、连接状态、Chroma 索引和记忆系统状态。
+
+## Docker
+
+项目提供 Docker Compose，包含后端、MySQL、Redis、Nginx、Prometheus、
+Grafana、Elasticsearch 和 Kibana。
+
+```bash
 docker compose --env-file config.env up -d --build
 docker compose ps
 ```
 
-Compose 文件不会构建 React 开发服务器；生产环境前端应先执行 `npm run build`，再交由静态服务器或 Nginx 托管。`config.env` 必须包含非示例值的 `MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`、`JWT_SECRET_KEY`、`DATA_ENCRYPTION_KEY`、`GRAFANA_ADMIN_PASSWORD` 和可用的 `LLM_API_KEY`。生产环境必须置于 HTTPS 反向代理后，并设置 `AUTH_COOKIE_SECURE=1`。完整说明见 [生产部署指南](docs/生产部署指南.md)。
+Dockerfile 当前使用 Python 3.12 和
+`requirements-py312-linux.lock`。Compose 不负责用户端和管理端的 React
+开发服务器；生产部署应先构建静态文件并交给 Nginx 或独立静态服务器。
 
-## 架构
+完整生产说明见
+[`docs/生产部署指南.md`](docs/生产部署指南.md)。
 
-```text
-React Web
-   │ HTTP / SSE
-   ▼
-FastAPI routers
-   ▼
-Chat / Emotion / Intent / Memory / Agent services
-   ├── OpenAI-compatible LLM
-   ├── ChromaDB knowledge & semantic memory
-   ├── MySQL persistence (SQLite only in explicit test mode)
-   └── Redis cache (optional)
+## 依赖锁定
+
+修改 `requirements.txt` 或 `pyproject.toml` 后，应重新生成对应平台锁文件：
+
+```bash
+uv pip compile requirements.txt \
+  --python-version 3.12 \
+  --python-platform aarch64-apple-darwin \
+  -o requirements-py312-macos-arm64.lock
+
+uv pip compile requirements.txt \
+  --python-version 3.12 \
+  --python-platform x86_64-manylinux_2_28 \
+  -o requirements-py312-linux.lock
 ```
 
-主要目录：
+不要只在 `pyproject.toml` 中增加依赖而不更新 Docker 实际使用的锁文件。
+
+## 常见问题
+
+### MySQL 连接失败
+
+- 确认 MySQL 服务已启动。
+- 检查 `MYSQL_HOST`、`MYSQL_PORT`、用户名、密码和数据库名。
+- 确认数据库已创建并执行迁移。
+- 不要通过开启 `USE_SQLITE_FALLBACK=1` 掩盖配置错误。
+
+### Node 版本过旧
+
+使用 Node `20.19+`。仓库前端脚本会尝试从 nvm/Homebrew 路径查找 Node 20，
+但建议在 shell 中直接激活正确的 Node 环境。
+
+### RAG 模型无法加载
+
+- 确认 `data/models` 中存在 BGE 模型缓存。
+- 首次下载后可设置 `EMBEDDING_LOCAL_FILES_ONLY=1`。
+- 若模型不可用，后端会降级到文本匹配模式，普通聊天仍可启动。
+
+### 端口冲突
+
+默认端口：
 
 ```text
-backend/          FastAPI 应用、路由、服务和核心模块
-  agent/          Agent 核心与工具调用
-  runtime/        Runtime + Skills 对话运行时
-  modules/        意图、RAG、LLM 与多模态模块
-  routers/        HTTP / SSE API
-  services/       聊天、记忆、上下文与个性化服务
-frontend/         React Web 客户端
-knowledge_base/   内置知识资料
-docs/             架构、部署与功能文档
-test_*.py         后端测试与评估脚本
+8000  后端
+3000  用户前端
+3001  管理后台
 ```
+
+可分别通过 `PORT`、Vite 配置和代理目标调整，但三个服务需要保持一致。
+
+### LangSmith 403 或外部追踪错误
+
+本地默认关闭：
+
+```dotenv
+LANGCHAIN_TRACING_V2=false
+LANGCHAIN_ENDPOINT=
+```
+
+除非明确需要 LangSmith，不要配置追踪密钥。
+
+## 安全边界
+
+- 不把模型输出包装成诊断、处方或专业治疗结论。
+- 不弱化自伤、自杀、暴力、危机或高风险意图识别。
+- 不把真实对话、用户画像、记忆、附件、密钥或数据库凭据提交到 Git。
+- 记忆、会话、情绪记录和向量数据必须按 `user_id`、`session_id` 隔离。
+- URL、上传文件、Hermes 工作区和工具调用都是不可信输入。
+- Hermes shell、网页和文件写入默认关闭。
+- 上传附件使用重新生成的安全文件名，并限制类型、大小和生命周期。
+- 生产环境禁止 `CORS_ALLOW_ALL=1` 和示例密钥。
+
+安全策略资料位于
+[`knowledge_base/organization_policy/crisis_intervention_protocol.md`](knowledge_base/organization_policy/crisis_intervention_protocol.md)。
 
 ## 延伸阅读
 
+- [LangChain 1.x 升级说明](docs/LangChain1升级说明.md)
 - [API 接口文档](docs/API接口文档.md)
+- [生产部署指南](docs/生产部署指南.md)
 - [安全、隐私与运行时增强](docs/安全隐私与运行时增强.md)
 - [Agent 技术架构](docs/Agent技术架构完整指南.md)
 - [记忆系统架构](docs/记忆系统架构.md)
 - [RAG 实施步骤](docs/RAG实施步骤.md)
 - [Windows 运行指南](docs/Windows运行指南.md)
-- [macOS 配置指南](docs/MACBOOK_SETUP.md)
+- [数据库版本管理](docs/数据库版本管理.md)
 - [版本迭代记录](docs/版本迭代记录.md)
 
-
-## 项目启动
-后台管理：http://localhost:3001/
-前端：http://localhost:3000/
-Swagger API地址：http://localhost:8000/docs
-
-
-## 许可证
+## License
 
 本项目采用 [MIT License](LICENSE)。
