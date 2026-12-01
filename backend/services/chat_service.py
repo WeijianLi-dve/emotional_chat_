@@ -131,6 +131,28 @@ class ChatService:
         return any(term.lower() in message.lower() for term in tool_terms)
 
     @staticmethod
+    def _is_contextual_follow_up(message: str) -> bool:
+        """Detect short follow-ups that refer to the immediately previous turn."""
+        normalized = str(message or "").strip()
+        if not normalized or len(normalized) > 80:
+            return False
+        follow_up_terms = (
+            "详细说",
+            "展开说",
+            "具体说",
+            "接着",
+            "继续",
+            "然后呢",
+            "上面",
+            "前面",
+            "刚刚",
+            "这条",
+            "这个新闻",
+            "那篇",
+        )
+        return any(term in normalized for term in follow_up_terms)
+
+    @staticmethod
     def _can_use_hermes(user_id: str) -> bool:
         """Workspace automation is an administrator-only capability."""
         try:
@@ -782,10 +804,12 @@ class ChatService:
         rag_context = ""
         used_rag = False
         rag_retrieval: Dict[str, Any] = {}
+        contextual_follow_up = self._is_contextual_follow_up(message)
         if (
             self.rag_enabled
             and self.rag_service
             and admin_operations_service.is_flag_enabled("rag_enabled", True)
+            and not contextual_follow_up
         ):
             try:
                 should_use_rag = await asyncio.to_thread(
@@ -1221,6 +1245,12 @@ class ChatService:
                 for item in conversation_history[-6:]
             ]
             system_prompt += "\n\n【最近对话】\n" + "\n".join(history_lines)
+        if self._is_contextual_follow_up(message):
+            system_prompt += (
+                "\n\n【指代型追问】用户当前消息承接上一轮。"
+                "请直接使用【最近对话】中的最后一个具体主题或工具结果继续回答；"
+                "只有存在多个同样合理的目标时才请求用户澄清。"
+            )
 
         summary_data = context.get("conversation_summary") or {}
         if summary_data.get("summary"):
@@ -1509,13 +1539,19 @@ class ChatService:
             request.latitude is not None
             or self._requires_plugin_tool(message)
         )
+        contextual_follow_up = self._is_contextual_follow_up(message)
         if is_direct_tool_query:
             rag_result = {
                 "use_rag": False,
                 "reason": "天气或当前位置查询交由工具处理",
             }
             logger.debug("实时工具查询跳过 RAG")
-        elif self.rag_enabled and self.rag_service and runtime_rag_enabled:
+        elif (
+            self.rag_enabled
+            and self.rag_service
+            and runtime_rag_enabled
+            and not contextual_follow_up
+        ):
             try:
                 logger.debug("尝试使用 RAG 增强回复")
                 # 获取对话历史
@@ -1776,7 +1812,9 @@ class ChatService:
         """
         try:
             with DatabaseManager() as db:
-                messages = db.get_session_messages(session_id, limit)
+                messages = list(
+                    reversed(db.get_session_messages(session_id, limit))
+                )
                 
                 history = []
                 for msg in messages:

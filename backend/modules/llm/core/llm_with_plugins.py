@@ -416,6 +416,21 @@ class EmotionalChatEngineWithPlugins:
         
         # 获取个性化系统Prompt
         system_prompt = self._get_personalized_system_prompt(user_id, user_input, emotion_state)
+        history_text = self._recent_history_text(
+            session_id,
+            exclude_current=user_input,
+        )
+        if history_text:
+            system_prompt += "\n\n【最近对话】\n" + history_text
+            if any(
+                term in user_input
+                for term in ("详细", "展开", "具体", "继续", "接着", "刚刚", "上面")
+            ):
+                system_prompt += (
+                    "\n\n【指代型追问】当前问题承接【最近对话】。"
+                    "请直接围绕上一轮最后的工具结果继续说明，"
+                    "不要在没有歧义时重新询问用户指的是什么。"
+                )
         
         # 深度思考模式：在系统提示中添加深度思考指导
         if deep_thinking:
@@ -1109,10 +1124,26 @@ class EmotionalChatEngineWithPlugins:
             if not results:
                 return "没有找到相关网页结果。"
             lines = [
-                f"{index}. {item.get('title', '无标题')}"
+                "\n".join(
+                    part
+                    for part in (
+                        f"{index}. {item.get('title', '无标题')}",
+                        f"   摘要：{item.get('snippet', '')}"
+                        if item.get("snippet")
+                        else "",
+                        f"   链接：{item.get('link', '')}"
+                        if item.get("link")
+                        else "",
+                    )
+                    if part
+                )
                 for index, item in enumerate(results[:3], 1)
             ]
-            return "我找到这些相关结果：\n\n" + "\n".join(lines)
+            query = str(result.get("query") or "").strip()
+            heading = f"关于“{query}”，我找到这些相关结果：" if query else (
+                "我找到这些相关结果："
+            )
+            return heading + "\n\n" + "\n".join(lines)
         
         return "我已经为你查询了相关信息，有什么想聊的吗？"
     
@@ -1121,13 +1152,10 @@ class EmotionalChatEngineWithPlugins:
                         emotion_state: Optional[Dict] = None,
                         deep_thinking: bool = False) -> str:
         """不使用插件的普通聊天"""
-        # 获取历史
-        db_manager = DatabaseManager()
-        with db_manager as db:
-            recent_messages = db.get_session_messages(session_id, limit=10)
-            history_text = ""
-            for msg in reversed(recent_messages[-5:]):
-                history_text += "{}: {}\n".format('用户' if msg.role == 'user' else '心屿', msg.content)
+        history_text = self._recent_history_text(
+            session_id,
+            exclude_current=user_input,
+        )
         
         # 获取个性化系统Prompt
         system_prompt = self._get_personalized_system_prompt(user_id, user_input, emotion_state)
@@ -1181,6 +1209,42 @@ class EmotionalChatEngineWithPlugins:
         except Exception as e:
             logger.warning("普通 LLM 调用失败: %s", e)
             return self._get_fallback_response(user_input)
+
+    @staticmethod
+    def _recent_history_text(
+        session_id: str,
+        *,
+        exclude_current: str = "",
+        limit: int = 6,
+    ) -> str:
+        """Load the immediately preceding turns in chronological order."""
+        try:
+            with DatabaseManager() as db:
+                recent = list(
+                    reversed(
+                        db.get_session_messages(
+                            session_id,
+                            limit=max(1, limit + 2),
+                        )
+                    )
+                )
+        except Exception:
+            return ""
+
+        if (
+            recent
+            and recent[-1].role == "user"
+            and recent[-1].content.strip() == exclude_current.strip()
+        ):
+            recent = recent[:-1]
+        recent = recent[-limit:]
+        return "\n".join(
+            "{}: {}".format(
+                "用户" if message.role == "user" else "心屿",
+                str(message.content)[:1000],
+            )
+            for message in recent
+        )
     
     def _get_personalized_system_prompt(self, user_id: str, user_input: str, 
                                        emotion_state: Optional[Dict] = None) -> str:
