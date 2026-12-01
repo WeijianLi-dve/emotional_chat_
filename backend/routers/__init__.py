@@ -8,6 +8,7 @@ from backend.routers.feedback import router as feedback_router
 from backend.routers.evaluation import router as evaluation_router
 from backend.routers.emotion_analysis import router as emotion_router
 from backend.routers.personalization import router as personalization_router
+from backend.routers.news import router as news_router
 
 # 模块化路由
 from backend.modules.rag.routers.rag_router import router as rag_router
@@ -22,6 +23,7 @@ __all__ = [
     "evaluation_router",
     "emotion_router",
     "personalization_router",
+    "news_router",
     "rag_router",
     "agent_router",
     "safety_router",

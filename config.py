@@ -110,6 +110,9 @@ class Config:
     RAG_MIN_CHUNK_MEANINGFUL_CHARS = int(
         os.getenv("RAG_MIN_CHUNK_MEANINGFUL_CHARS", "12")
     )
+    NEWS_CACHE_TTL_SECONDS = int(os.getenv("NEWS_CACHE_TTL_SECONDS", "300"))
+    NEWS_PROVIDER = os.getenv("NEWS_PROVIDER", "").strip().lower()
+    NEWS_API_URL = os.getenv("NEWS_API_URL", "").strip()
     STREAM_USE_CHAT_SERVICE = os.getenv(
         "STREAM_USE_CHAT_SERVICE", "1"
     ).lower() in ("1", "true", "yes", "on")

@@ -65,6 +65,17 @@ axios.interceptors.response.use(
 );
 
 class ChatAPI {
+  static async getNews(
+    category = 'general',
+    limit = 8,
+    refresh = false
+  ) {
+    const response = await axios.get(`${API_BASE_URL}/news`, {
+      params: { category, limit, refresh },
+    });
+    return response.data;
+  }
+
   static async sendMessage(data) {
     try {
       const response = await axios.post(`${API_BASE_URL}/chat`, data, {

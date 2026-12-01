@@ -3,6 +3,7 @@ import {
   History,
   LayoutDashboard,
   LockKeyhole,
+  Newspaper,
   Plus,
   Settings,
   ShieldCheck,
@@ -16,6 +17,7 @@ type AppMobileNavigationProps = {
     history: boolean;
     growth: boolean;
     skills: boolean;
+    news: boolean;
     settings: boolean;
     privacy: boolean;
     security: boolean;
@@ -25,6 +27,7 @@ type AppMobileNavigationProps = {
   onHistory: () => void;
   onGrowth: () => void;
   onSkills: () => void;
+  onNews: () => void;
   onSettings: () => void;
   onPrivacy: () => void;
   onSecurity: () => void;
@@ -95,6 +98,7 @@ const AppMobileNavigation = ({
   onHistory,
   onGrowth,
   onSkills,
+  onNews,
   onSettings,
   onPrivacy,
   onSecurity,
@@ -139,6 +143,15 @@ const AppMobileNavigation = ({
     >
       <Zap size={18} />
       <Label>技能</Label>
+    </Action>
+    <Action
+      $active={active.news}
+      onClick={onNews}
+      aria-label="今日资讯"
+      aria-current={active.news ? 'page' : undefined}
+    >
+      <Newspaper size={18} />
+      <Label>资讯</Label>
     </Action>
     <Action
       $active={active.settings}

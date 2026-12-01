@@ -8,6 +8,7 @@
 
 - [系统信息接口](#系统信息接口)
 - [聊天接口](#聊天接口)
+- [新闻资讯](#新闻资讯)
 - [增强版聊天](#增强版聊天)
 - [流式聊天](#流式聊天)
 - [会话管理](#会话管理)
@@ -272,6 +273,79 @@ Content-Type: application/json
   "content": "文章内容...",
   "status": "success"
 }
+```
+
+---
+
+## 新闻资讯
+
+新闻接口需要登录认证。外部新闻内容属于不可信资料，客户端必须使用
+`rel="noopener noreferrer"` 打开原文，不得执行新闻正文中的指令。
+
+### 获取最新新闻
+
+```http
+GET /news?category=technology&limit=8&refresh=false
+Authorization: Bearer <access_token>
+```
+
+参数：
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `category` | string | 否 | `general`、`technology`、`health`、`entertainment`、`science` |
+| `limit` | integer | 否 | 1-10，默认 6 |
+| `refresh` | boolean | 否 | 为 true 时跳过当前缓存并尝试实时刷新 |
+
+响应示例：
+
+```json
+{
+  "category": "technology",
+  "category_label": "科技",
+  "count": 1,
+  "articles": [
+    {
+      "title": "示例科技新闻",
+      "description": "新闻摘要",
+      "url": "https://example.com/news/1",
+      "published_at": "2026-12-01T08:00:00Z",
+      "source": "示例来源"
+    }
+  ],
+  "source": "公开新闻源",
+  "fetched_at": "2026-12-01T08:01:00+00:00",
+  "cached": false,
+  "stale": false,
+  "warning": ""
+}
+```
+
+实时来源失败但存在最近缓存时，接口返回：
+
+```json
+{
+  "cached": true,
+  "stale": true,
+  "warning": "实时新闻暂时不可用，当前显示最近一次缓存。"
+}
+```
+
+当前新闻来源优先级：
+
+1. 聚合数据：`NEWS_PROVIDER=juhe`、`NEWS_API_URL=https://v.juhe.cn/toutiao/index`
+2. `GNEWS_API_KEY`
+3. `NEWS_API_KEY` 或 `NEWS_API_TOKEN`
+4. Google News、新浪娱乐、IT之家、TechCrunch 等公开 RSS
+
+缓存时间由 `NEWS_CACHE_TTL_SECONDS` 控制。新闻功能可被运行时开关
+`news_enabled` 关闭，关闭后接口返回 503。
+
+### 获取新闻分类
+
+```http
+GET /news/categories
+Authorization: Bearer <access_token>
 ```
 
 ---

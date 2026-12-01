@@ -81,6 +81,20 @@ class PluginManager:
                 # Do not turn a transient configuration lookup failure into a
                 # hard outage for the local chat fallback.
                 pass
+
+        if plugin_name == "get_latest_news":
+            try:
+                from backend.services.admin_operations_service import (
+                    admin_operations_service,
+                )
+
+                if not admin_operations_service.is_flag_enabled(
+                    "news_enabled",
+                    True,
+                ):
+                    return {"error": "新闻功能已被管理员关闭"}
+            except Exception:
+                pass
         
         try:
             # 记录调用历史

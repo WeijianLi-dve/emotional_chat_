@@ -64,6 +64,11 @@ DEFAULT_FLAGS = {
         "允许联网搜索工具被聊天链路调用。",
         True,
     ),
+    "news_enabled": (
+        "新闻资讯",
+        "允许新闻浏览 API 和聊天新闻工具。",
+        True,
+    ),
 }
 
 

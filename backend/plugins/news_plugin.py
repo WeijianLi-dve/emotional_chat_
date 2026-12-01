@@ -4,11 +4,13 @@
 import os
 import requests
 import re
+import html
 from typing import Dict, Any, List
 from .base_plugin import BasePlugin
 import logging
 from datetime import datetime
 import json
+from urllib.parse import quote_plus
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +36,16 @@ class NewsPlugin(BasePlugin):
             api_key=api_key
         )
         
-        # 使用免费的新闻API服务
-        # 备选方案：NewsAPI、天行API、聚合数据等
-        self.base_url = "https://newsapi.org/v2/top-headlines"
+        self.news_api_url = (
+            os.getenv("NEWS_API_URL", "").strip()
+            or "https://newsapi.org/v2/top-headlines"
+        )
+        configured_provider = os.getenv("NEWS_PROVIDER", "").strip().lower()
+        self.news_provider = (
+            "juhe"
+            if configured_provider == "juhe" or "juhe.cn" in self.news_api_url
+            else "newsapi"
+        )
         
         # 支持的新闻类别
         self.supported_categories = [
@@ -47,26 +56,31 @@ class NewsPlugin(BasePlugin):
             "science"       # 科学
         ]
         
-        # RSS源配置（免费，无需API key）
-        # 使用中文新闻RSS源
+        # RSS源配置（免费，无需 API Key）
         self.rss_feeds = {
             "technology": [
+                self._google_news_feed("科技 人工智能"),
                 "https://www.ithome.com/rss/",  # IT之家
                 "https://www.techcrunch.com/feed/",  # TechCrunch
                 "https://rsshub.app/36kr/newsflashes",  # 36氪快讯（需要RSSHub）
             ],
             "general": [
+                self._google_news_feed("今日热点 要闻"),
                 "https://www.ithome.com/rss/",  # IT之家（综合科技）
                 "https://rsshub.app/36kr/newsflashes",  # 36氪
             ],
             "science": [
+                self._google_news_feed("科学 研究 发现"),
                 "https://www.ithome.com/rss/",  # IT之家（科技相关）
                 "https://rsshub.app/36kr/newsflashes",
             ],
             "health": [
+                self._google_news_feed("健康 医疗"),
                 "https://www.ithome.com/rss/",  # 通用源
             ],
             "entertainment": [
+                self._google_news_feed("娱乐 电影 音乐"),
+                "https://rss.sina.com.cn/ent/hot_roll.xml",
                 "https://www.ithome.com/rss/",  # 通用源
             ]
         }
@@ -94,6 +108,13 @@ class NewsPlugin(BasePlugin):
         # 免费新闻API（GNews - 有免费额度）
         self.gnews_api_key = os.getenv("GNEWS_API_KEY")
         self.gnews_base_url = "https://gnews.io/api/v4"
+
+    @staticmethod
+    def _google_news_feed(query: str) -> str:
+        return (
+            "https://news.google.com/rss/search?"
+            f"q={quote_plus(query)}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
+        )
     
     @property
     def function_schema(self) -> Dict[str, Any]:
@@ -136,14 +157,18 @@ class NewsPlugin(BasePlugin):
             return {"error": "参数验证失败"}
         
         try:
-            # 优先尝试使用GNews API（免费额度）
+            # 聚合数据是当前生产配置的首选来源。
+            if self.api_key and self.news_provider == "juhe":
+                result = self._query_juhe_api(category, count)
+                if result and "error" not in result:
+                    return result
+
             if self.gnews_api_key:
                 result = self._query_gnews_api(category, count)
                 if result and "error" not in result:
                     return result
             
-            # 尝试使用NewsAPI
-            if self.api_key:
+            if self.api_key and self.news_provider != "juhe":
                 result = self._query_news_api(category, count)
                 if result and "error" not in result:
                     return result
@@ -176,7 +201,7 @@ class NewsPlugin(BasePlugin):
                 'apiKey': self.api_key
             }
             
-            response = requests.get(self.base_url, params=params, timeout=10)
+            response = requests.get(self.news_api_url, params=params, timeout=10)
             
             if response.status_code != 200:
                 logger.error(f"News API错误: {response.status_code}")
@@ -200,9 +225,75 @@ class NewsPlugin(BasePlugin):
                 "articles": articles
             }
         
-        except requests.exceptions.RequestException as e:
-            logger.error(f"News API请求异常: {e}")
-            return {"error": f"News API请求失败: {str(e)}"}
+        except requests.exceptions.RequestException:
+            logger.error("News API 请求异常")
+            return {"error": "News API 请求失败"}
+
+    def _query_juhe_api(self, category: str, count: int) -> Dict[str, Any]:
+        """调用聚合数据新闻头条接口。"""
+        category_map = {
+            "general": "top",
+            "technology": "keji",
+            "health": "jiankang",
+            "entertainment": "yule",
+            # 聚合数据没有独立科学频道，使用科技频道作为最近似分类。
+            "science": "keji",
+        }
+        try:
+            response = requests.get(
+                self.news_api_url,
+                params={
+                    "key": self.api_key,
+                    "type": category_map[category],
+                    "page": 1,
+                    "page_size": min(max(count, 1), 10),
+                    "is_filter": 1,
+                },
+                timeout=10,
+            )
+            if response.status_code != 200:
+                logger.error("聚合新闻接口错误: status=%s", response.status_code)
+                return {"error": "聚合新闻服务暂不可用"}
+
+            payload = response.json()
+            if payload.get("error_code") not in (None, 0):
+                logger.error(
+                    "聚合新闻接口返回错误码: %s",
+                    payload.get("error_code"),
+                )
+                return {"error": "聚合新闻服务暂不可用"}
+
+            result = payload.get("result") or {}
+            items = result.get("data") or result.get("list") or []
+            articles = []
+            for item in items[:count]:
+                if not isinstance(item, dict):
+                    continue
+                articles.append(
+                    {
+                        "title": item.get("title", "无标题"),
+                        "description": item.get("description", ""),
+                        "url": item.get("url", ""),
+                        "published_at": item.get("date", "")
+                        or item.get("ctime", ""),
+                        "source": item.get("author_name", "")
+                        or item.get("source", "")
+                        or item.get("category", "")
+                        or "聚合数据",
+                    }
+                )
+            return {
+                "category": category,
+                "count": len(articles),
+                "articles": articles,
+                "source": "聚合数据·新闻头条",
+            }
+        except requests.exceptions.RequestException:
+            logger.error("聚合新闻接口请求异常")
+            return {"error": "聚合新闻服务请求失败"}
+        except (TypeError, ValueError):
+            logger.error("聚合新闻接口响应解析失败")
+            return {"error": "聚合新闻服务响应异常"}
     
     def _query_gnews_api(self, category: str, count: int) -> Dict[str, Any]:
         """使用GNews API查询新闻（免费额度）"""
@@ -252,12 +343,12 @@ class NewsPlugin(BasePlugin):
                 "source": "GNews API"
             }
         
-        except requests.exceptions.RequestException as e:
-            logger.error(f"GNews API请求异常: {e}")
-            return {"error": f"GNews API请求失败: {str(e)}"}
-        except Exception as e:
-            logger.error(f"GNews API解析异常: {e}")
-            return {"error": f"GNews API解析失败: {str(e)}"}
+        except requests.exceptions.RequestException:
+            logger.error("GNews API 请求异常")
+            return {"error": "GNews API 请求失败"}
+        except Exception:
+            logger.error("GNews API 解析异常")
+            return {"error": "GNews API 解析失败"}
     
     def _query_rss_feeds(self, category: str, count: int) -> Dict[str, Any]:
         """使用RSS源查询新闻（免费，无需API key）"""
@@ -278,12 +369,18 @@ class NewsPlugin(BasePlugin):
             # 从多个RSS源获取新闻
             for feed_url in feeds:
                 try:
-                    # 设置超时和User-Agent
-                    headers = {
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                    }
-                    
-                    feed = feedparser.parse(feed_url)
+                    response = requests.get(
+                        feed_url,
+                        timeout=8,
+                        headers={
+                            "User-Agent": (
+                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                "AppleWebKit/537.36"
+                            )
+                        },
+                    )
+                    response.raise_for_status()
+                    feed = feedparser.parse(response.content)
                     
                     if feed.bozo and feed.bozo_exception:
                         logger.warning(f"RSS解析警告: {feed_url} - {feed.bozo_exception}")
@@ -302,11 +399,12 @@ class NewsPlugin(BasePlugin):
                         
                         # 对于科技类别，如果RSS源本身就是科技类，则直接使用
                         # 简单的类别匹配
-                        if category == "general" or self._matches_category(title + " " + summary, category):
+                        if category == "general" or self._matches_category(title, category):
                             # 清理HTML标签
                             description = summary[:200] if summary else ""
                             if description:
                                 # 简单清理HTML标签
+                                description = html.unescape(description)
                                 description = re.sub(r'<[^>]+>', '', description)
                             
                             all_articles.append({
@@ -346,10 +444,23 @@ class NewsPlugin(BasePlugin):
         text_lower = text.lower()
         
         category_keywords = {
-            "technology": ["tech", "ai", "artificial intelligence", "technology", "tech", "software", "hardware", "computer", "digital", "科技", "技术", "人工智能", "AI"],
-            "health": ["health", "medical", "medicine", "wellness", "healthcare", "健康", "医疗", "医学", "保健"],
-            "entertainment": ["entertainment", "movie", "music", "celebrity", "show", "娱乐", "电影", "音乐", "明星"],
-            "science": ["science", "research", "study", "discovery", "scientific", "科学", "研究", "发现"],
+            "technology": [
+                "科技", "技术", "人工智能", "芯片", "手机", "电脑", "软件",
+                "硬件", "数码", "机器人", "汽车", "新能源", "互联网", "通信",
+            ],
+            "health": [
+                "健康", "医疗", "医学", "保健", "疾病", "睡眠", "心理",
+                "营养", "药物", "医院", "医生",
+            ],
+            "entertainment": [
+                "娱乐", "电影", "影视", "电视剧", "剧集", "综艺", "音乐",
+                "歌手", "演员", "导演", "票房", "动漫", "游戏",
+                "预告片", "明星", "演唱会", "赛车", "ps5", "xbox", "switch",
+            ],
+            "science": [
+                "科学", "研究", "发现", "天文", "物理", "化学", "生物",
+                "航天", "太空", "实验", "考古",
+            ],
             "general": []  # 综合类别匹配所有
         }
         
@@ -357,4 +468,19 @@ class NewsPlugin(BasePlugin):
             return True
         
         keywords = category_keywords.get(category, [])
-        return any(keyword in text_lower for keyword in keywords)
+        if any(keyword in text_lower for keyword in keywords):
+            return True
+
+        english_keywords = {
+            "technology": ["technology", "software", "hardware", "computer", "digital"],
+            "health": ["health", "medical", "medicine", "wellness", "healthcare"],
+            "entertainment": [
+                "entertainment", "movie", "film", "music", "celebrity",
+                "game", "gaming", "concert",
+            ],
+            "science": ["science", "research", "discovery", "scientific"],
+        }.get(category, [])
+        return any(
+            re.search(rf"\b{re.escape(keyword)}\b", text_lower)
+            for keyword in english_keywords
+        )

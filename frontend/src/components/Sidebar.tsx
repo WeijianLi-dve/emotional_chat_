@@ -26,6 +26,7 @@ import {
   Languages,
   Pin,
   Tag,
+  Newspaper,
 } from 'lucide-react';
 import { Sidebar as SidebarStyled } from '../styles/layout';
 import {
@@ -190,6 +191,7 @@ const Sidebar = ({
   onRenameSession,
   onOpenPersonalization,
   onOpenSkills,
+  onOpenNews,
   onToggleTheme,
   theme,
   onOpenHistoryManagement,
@@ -471,6 +473,15 @@ const Sidebar = ({
                 <FeatureMenuIcon><Zap size={14} /></FeatureMenuIcon>
                 <FeatureMenuText>技能中心</FeatureMenuText>
                 <FeatureMenuShortcut>能力</FeatureMenuShortcut>
+              </FeatureMenuItem>
+              <FeatureMenuItem
+                type="button"
+                role="menuitem"
+                onClick={() => runFeatureAction(onOpenNews)}
+              >
+                <FeatureMenuIcon><Newspaper size={14} /></FeatureMenuIcon>
+                <FeatureMenuText>今日资讯</FeatureMenuText>
+                <FeatureMenuShortcut>新闻</FeatureMenuShortcut>
               </FeatureMenuItem>
               <FeatureMenuItem
                 type="button"

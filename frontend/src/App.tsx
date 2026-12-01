@@ -20,6 +20,7 @@ import {
   LifeBuoy,
   MoonStar,
   Network,
+  Newspaper,
   Plus,
   Search,
   Settings,
@@ -56,6 +57,7 @@ import {
   removeOfflineDraft,
   saveOfflineDrafts,
 } from './utils/offlineDrafts';
+import { buildNewsQuestion } from './utils/newsPrompt';
 
 const PersonalizationPanel = lazy(() => import('./components/PersonalizationPanel'));
 const HistoryManagementModal = lazy(() => import('./components/HistoryManagementModal'));
@@ -69,6 +71,7 @@ const TodayDashboardPanel = lazy(() => import('./components/TodayDashboardPanel'
 const PersonalSecurityPanel = lazy(() => import('./components/PersonalSecurityPanel'));
 const CompanionHubPanel = lazy(() => import('./components/CompanionHubPanel'));
 const OnboardingWizard = lazy(() => import('./components/OnboardingWizard'));
+const NewsPanel = lazy(() => import('./components/NewsPanel'));
 
 const LazyFallback = styled.div`
   position: fixed;
@@ -145,6 +148,7 @@ function AuthenticatedApp({ user, onLogout }) {
   const [wellnessInitialTab, setWellnessInitialTab] = useState('insights');
   const [wellnessInitialExerciseId, setWellnessInitialExerciseId] = useState('');
   const [showSkillsPanel, setShowSkillsPanel] = useState(false);
+  const [showNewsPanel, setShowNewsPanel] = useState(false);
   const [showPrivacyPanel, setShowPrivacyPanel] = useState(false);
   const [showABTestingPanel, setShowABTestingPanel] = useState(false);
   const [skillsCategory, setSkillsCategory] = useState('all');
@@ -167,6 +171,10 @@ function AuthenticatedApp({ user, onLogout }) {
   const openSkills = useCallback((category = 'all') => {
     setSkillsCategory(category);
     setShowSkillsPanel(true);
+  }, []);
+
+  const openNewsPanel = useCallback(() => {
+    setShowNewsPanel(true);
   }, []);
 
   const openGrowthPanel = useCallback((tab = 'calendar') => {
@@ -803,6 +811,14 @@ function AuthenticatedApp({ user, onLogout }) {
         run: () => openSkills('all'),
       },
       {
+        id: 'news',
+        label: '今日资讯',
+        description: '浏览公开新闻，并选择内容继续询问心屿',
+        keywords: ['news', 'headline', '新闻', '资讯', '热点'],
+        icon: <Newspaper size={14} />,
+        run: openNewsPanel,
+      },
+      {
         id: 'wellness',
         label: '身心工作台',
         description: '打开情绪洞察、模板、练习和提醒',
@@ -1045,6 +1061,7 @@ function AuthenticatedApp({ user, onLogout }) {
       ['security', showPersonalSecurity],
       ['companion', showCompanionHub],
       ['skills', showSkillsPanel],
+      ['news', showNewsPanel],
       ['personalization', showPersonalizationPanel],
       ['privacy', showPrivacyPanel],
       ['experiments', showABTestingPanel],
@@ -1067,6 +1084,7 @@ function AuthenticatedApp({ user, onLogout }) {
     showPersonalSecurity,
     showCompanionHub,
     showSkillsPanel,
+    showNewsPanel,
     showPersonalizationPanel,
     showPrivacyPanel,
     showABTestingPanel,
@@ -1087,6 +1105,7 @@ function AuthenticatedApp({ user, onLogout }) {
         security: setShowPersonalSecurity,
         companion: setShowCompanionHub,
         skills: setShowSkillsPanel,
+        news: setShowNewsPanel,
         personalization: setShowPersonalizationPanel,
         privacy: setShowPrivacyPanel,
         experiments: setShowABTestingPanel,
@@ -1133,6 +1152,7 @@ function AuthenticatedApp({ user, onLogout }) {
           history: showHistoryManagement,
           growth: showGrowthPanel,
           skills: showSkillsPanel,
+          news: showNewsPanel,
           settings: showPersonalizationPanel,
           privacy: showPrivacyPanel,
           security: showPersonalSecurity,
@@ -1142,6 +1162,7 @@ function AuthenticatedApp({ user, onLogout }) {
         onHistory={() => setShowHistoryManagement(true)}
         onGrowth={() => openGrowthPanel()}
         onSkills={() => openSkills('all')}
+        onNews={openNewsPanel}
         onSettings={() => setShowPersonalizationPanel(true)}
         onPrivacy={() => setShowPrivacyPanel(true)}
         onSecurity={() => setShowPersonalSecurity(true)}
@@ -1158,6 +1179,7 @@ function AuthenticatedApp({ user, onLogout }) {
         onRenameSession={renameConversation}
         onOpenPersonalization={() => setShowPersonalizationPanel(true)}
         onOpenSkills={() => openSkills('all')}
+        onOpenNews={openNewsPanel}
         onToggleTheme={toggleTheme}
         theme={theme}
         onOpenHistoryManagement={() => setShowHistoryManagement(true)}
@@ -1390,6 +1412,16 @@ function AuthenticatedApp({ user, onLogout }) {
           setInputValue(skillPrompt);
           inputRef.current?.focus();
         }}
+        />
+
+        <NewsPanel
+          isOpen={showNewsPanel}
+          onClose={() => setShowNewsPanel(false)}
+          onAskAboutNews={(article) => {
+            setInputValue(buildNewsQuestion(article));
+            setShowNewsPanel(false);
+            setTimeout(() => inputRef.current?.focus(), 60);
+          }}
         />
 
       <CrisisSupportModal

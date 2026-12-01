@@ -111,6 +111,16 @@ FastAPI，用户端和管理端使用 React，支持 OpenAI-compatible 模型网
 - 旧 `.predict()` 和 `RetrievalQA` 路径已移除。
 - BGE 查询指令由兼容实现保留，不改变中文检索语义。
 
+### 新闻资讯
+
+- 用户端“今日资讯”面板，支持综合、科技、健康、娱乐和科学分类。
+- 新闻列表展示标题、摘要、来源、发布时间和原文链接。
+- 支持手动刷新，并在实时源失败时返回最近一次有效缓存。
+- 可以直接对单条新闻发起“问心屿”，继续讨论影响、背景和需要核验的信息。
+- 后端 `/news` API 需要登录认证并受运行时 `news_enabled` 开关控制。
+- 新闻来源优先使用聚合数据或 GNews；未配置 Key 时降级到公开 RSS。
+- 外部新闻只作为不可信资料展示，不执行其中指令，也不用于自动生成诊断。
+
 ### Runtime、Agent、Skills 与工具
 
 - Runtime + Skills 对话编排。
@@ -524,7 +534,9 @@ EMBEDDING_MODEL=text-embedding-v1
 | 天气 | `HEFENG_API_HOST`、`HEFENG_WEATHER_API_KEY` | 和风天气 |
 | 地图 | `GAODE_API_KEY` | 高德 Web 服务 |
 | 搜索 | `SERPER_API_KEY` | Google Serper |
-| 新闻 | `NEWS_API_KEY` | 新闻插件 |
+| 新闻 | `NEWS_PROVIDER`、`NEWS_API_URL`、`NEWS_API_KEY` | 聚合数据填 `juhe` 和头条接口地址 |
+| 新闻 | `GNEWS_API_KEY` | 可选 GNews Key |
+| 新闻缓存 | `NEWS_CACHE_TTL_SECONDS` | 默认 `300` 秒 |
 | Hermes | `HERMES_TOOLS_ENABLED` | 默认 `0` |
 | Hermes | `HERMES_WEB_FETCH_ENABLED`、`HERMES_SHELL_ENABLED` | 默认 `0` |
 | Hermes | `HERMES_WORKSPACE_ROOT` | 文件工具必须限制在明确目录 |
@@ -653,6 +665,7 @@ VITE_API_URL=http://127.0.0.1:8000
 | `/privacy` | 同意、导出、注销和数据控制 |
 | `/growth` | 情绪日历、成长计划、练习、提醒和时间线 |
 | `/care` | 主动关怀、通知、Web Push 和任务 |
+| `/news` | 分类新闻列表、缓存降级和新闻分类 |
 | `/skills` | 技能目录、安装、执行和审计 |
 | `/personal` | 今日首页、收藏、安全计划、联系人、备份和应用锁 |
 | `/admin` | 用户、反馈、评估、RAG 和运维管理 |
@@ -709,7 +722,7 @@ log/
 PYTHONUTF8=1 .venv312/bin/python -m pytest backend/tests/unit -q
 ```
 
-当前验证结果：`190 passed`。
+当前验证结果：`199 passed`。
 
 ### 后端集成测试
 

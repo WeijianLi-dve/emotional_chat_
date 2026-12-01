@@ -62,6 +62,7 @@ from backend.routers import (
     evaluation_router,
     emotion_router,
     personalization_router,
+    news_router,
     rag_router,
     safety_router,
     privacy_router,
@@ -626,6 +627,7 @@ def create_app() -> FastAPI:
     app.include_router(evaluation_router)
     app.include_router(emotion_router)
     app.include_router(personalization_router)
+    app.include_router(news_router)
     app.include_router(rag_router)
     app.include_router(safety_router)
     app.include_router(privacy_router)
@@ -685,6 +687,7 @@ def create_app() -> FastAPI:
             "LangChain集成",
             "自动评估",
             "RAG知识库",
+            "新闻资讯",
             "个性化配置",
             "危机安全闭环",
             "隐私与数据控制",

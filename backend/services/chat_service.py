@@ -120,6 +120,11 @@ class ChatService:
             "Google",
             "Serper",
             "新闻",
+            "资讯",
+            "快讯",
+            "头条",
+            "热点",
+            "科技圈",
             "节假日",
             "调休",
         )
@@ -1509,7 +1514,7 @@ class ChatService:
                 "use_rag": False,
                 "reason": "天气或当前位置查询交由工具处理",
             }
-            logger.debug("天气或当前位置查询跳过 RAG")
+            logger.debug("实时工具查询跳过 RAG")
         elif self.rag_enabled and self.rag_service and runtime_rag_enabled:
             try:
                 logger.debug("尝试使用 RAG 增强回复")
