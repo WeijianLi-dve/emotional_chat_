@@ -1457,13 +1457,18 @@ class DatabaseManager:
         self.db.refresh(message)
         return message
     
-    def get_session_messages(self, session_id, limit=50):
+    def get_session_messages(self, session_id, limit=50, before_id=None):
         """获取会话消息"""
-        return self.db.query(ChatMessage)\
-            .filter(ChatMessage.session_id == session_id)\
-            .order_by(ChatMessage.created_at.desc())\
-            .limit(limit)\
+        query = self.db.query(ChatMessage).filter(
+            ChatMessage.session_id == session_id
+        )
+        if before_id is not None:
+            query = query.filter(ChatMessage.id < before_id)
+        return (
+            query.order_by(ChatMessage.id.desc())
+            .limit(limit)
             .all()
+        )
     
     def save_emotion_analysis(
         self,

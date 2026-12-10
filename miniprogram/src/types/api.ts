@@ -163,6 +163,8 @@ export interface SessionHistory {
   session_id: string
   messages: HistoryMessage[]
   total?: number
+  has_more?: boolean
+  next_before_id?: number | null
 }
 
 export interface SessionList {

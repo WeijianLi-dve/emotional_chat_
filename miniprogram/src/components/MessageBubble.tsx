@@ -6,6 +6,7 @@ import { markdownToRichText } from '../utils/markdown'
 import './MessageBubble.scss'
 
 interface MessageBubbleProps {
+  id?: string
   message: ChatMessage
   showFeedback: boolean
   feedbackSent?: 'positive' | 'negative'
@@ -17,6 +18,7 @@ interface MessageBubbleProps {
 }
 
 export default function MessageBubble({
+  id,
   message,
   showFeedback,
   feedbackSent,
@@ -40,7 +42,7 @@ export default function MessageBubble({
 
   if (message.role === 'user') {
     return (
-      <View className='message message--user'>
+      <View id={id} className='message message--user'>
         <View className='message__user-block'>
           <View className='message__user-bubble'>
             <Text userSelect className='message__user-text'>
@@ -74,7 +76,7 @@ export default function MessageBubble({
     (!showContinue || Boolean(message.error))
 
   return (
-    <View className='message message--assistant'>
+    <View id={id} className='message message--assistant'>
       <View className='message__speaker-line'>
         <View className='message__avatar'>屿</View>
         <Text className='message__speaker'>心屿</Text>

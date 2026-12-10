@@ -26,7 +26,12 @@ from backend.modules.llm.core.llm_core import SimpleEmotionalChatEngine
 from backend.services.memory_service import MemoryService
 from backend.services.context_service import ContextService
 from backend.models import ChatRequest, ChatResponse
-from backend.database import DatabaseManager, ChatSession, ModelUsageRecord
+from backend.database import (
+    ChatMessage,
+    ChatSession,
+    DatabaseManager,
+    ModelUsageRecord,
+)
 from backend.utils.datetime_utils import utc_isoformat
 from backend.utils.temporal_resolver import (
     current_time_prompt,
@@ -2007,7 +2012,8 @@ class ChatService:
     async def get_session_history(
         self,
         session_id: str,
-        limit: int = 20
+        limit: int = 20,
+        before_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         获取会话历史
@@ -2021,22 +2027,37 @@ class ChatService:
         """
         try:
             with DatabaseManager() as db:
-                messages = db.get_session_messages(session_id, limit)
+                messages = db.get_session_messages(
+                    session_id,
+                    limit + 1,
+                    before_id=before_id,
+                )
+                total = (
+                    db.db.query(ChatMessage)
+                    .filter(ChatMessage.session_id == session_id)
+                    .count()
+                )
                 
                 if not messages:
                     return {
                         "session_id": session_id,
                         "messages": [],
-                        "total": 0
+                        "total": total,
+                        "has_more": False,
+                        "next_before_id": None,
                     }
-                
+                has_more = len(messages) > limit
+                page = messages[:limit]
+                next_before_id = page[-1].id if has_more else None
                 return {
                     "session_id": session_id,
                     "messages": [
                         self._serialize_history_message(msg)
-                        for msg in messages
+                        for msg in page
                     ],
-                    "total": len(messages)
+                    "total": total,
+                    "has_more": has_more,
+                    "next_before_id": next_before_id,
                 }
         except Exception as e:
             logger.warning("获取会话历史失败: %s", e)

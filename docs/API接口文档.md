@@ -2233,6 +2233,16 @@ GET   /chat/sessions/{session_id}/export?format=markdown
 快捷输入。小程序等客户端应使用 `quick_replies` 展示快捷回复；该字段只包含
 用户第一人称可发送的话，不包含“今天感觉怎么样”等 AI 口吻的反问句。
 
+`GET /chat/sessions/{session_id}/history` 使用消息 ID 游标分页：
+
+| 查询参数 | 说明 |
+| --- | --- |
+| limit | 本页数量，默认 20 |
+| before_id | 可选，只返回 ID 小于该值的更早消息 |
+
+响应包含 `has_more`、`next_before_id` 和会话消息总数 `total`。客户端不应使用
+无限增长的 `offset` 深分页，也不应把全部历史一次放入页面。
+
 `/multimodal/audio/transcribe` 支持前端录音兜底。前端会把浏览器录音在本地解码并
 编码为 16kHz、16-bit、单声道 WAV；后端使用 `WHISPER_MODEL` 指定的本地模型，
 默认 `tiny`，模型缓存到 `data/models/whisper`，不需要外部语音 API。

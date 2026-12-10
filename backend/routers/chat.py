@@ -389,16 +389,24 @@ async def get_available_chat_models():
 async def get_session_history(
     session_id: str,
     limit: int = Query(20, ge=1, le=500),
+    before_id: Optional[int] = Query(None, ge=1),
 ):
     """获取会话历史"""
     try:
-        history = await chat_service.get_session_history(session_id, limit)
+        history = await chat_service.get_session_history(
+            session_id,
+            limit,
+            before_id=before_id,
+        )
         # 如果没有消息，返回空列表而不是404
         # 这样前端可以正常处理空会话的情况
         if not history.get("messages"):
             return {
                 "session_id": session_id,
-                "messages": []
+                "messages": [],
+                "total": history.get("total", 0),
+                "has_more": False,
+                "next_before_id": None,
             }
         return history
     except HTTPException:

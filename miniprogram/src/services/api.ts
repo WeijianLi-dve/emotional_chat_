@@ -174,10 +174,15 @@ export async function searchSessions(keyword: string): Promise<SessionList> {
 
 export async function getSessionHistory(
   sessionId: string,
-  limit = 100
+  limit = 40,
+  beforeId?: number
 ): Promise<SessionHistory> {
+  const beforeQuery =
+    beforeId !== undefined ? `&before_id=${beforeId}` : ''
   return request<SessionHistory>(
-    `/chat/sessions/${encodeURIComponent(sessionId)}/history?limit=${limit}`
+    `/chat/sessions/${encodeURIComponent(
+      sessionId
+    )}/history?limit=${limit}${beforeQuery}`
   )
 }
 

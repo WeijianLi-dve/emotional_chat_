@@ -39,6 +39,7 @@ import type {
   ChatMessage,
   CrisisSupport,
   CurrentCoordinates,
+  HistoryMessage,
   PendingReplyDraft
 } from '../../types/api'
 import { createLocalId } from '../../utils/format'
@@ -63,6 +64,26 @@ const SLOW_HINTS = [
 ]
 const REPLY_START_TIMEOUT_MS = 90_000
 const REPLY_STALL_TIMEOUT_MS = 45_000
+const HISTORY_PAGE_SIZE = 40
+const MAX_RENDERED_MESSAGES = 80
+
+function mapHistoryMessages(messages: HistoryMessage[]): ChatMessage[] {
+  return [...messages]
+    .sort(
+      (left, right) =>
+        new Date(left.timestamp).getTime() -
+        new Date(right.timestamp).getTime()
+    )
+    .map<ChatMessage>((message) => ({
+      id: `history-${message.id}`,
+      dbId: message.id,
+      role: message.role,
+      content: message.content,
+      timestamp: message.timestamp,
+      emotion: message.emotion,
+      emotionIntensity: message.emotion_intensity
+    }))
+}
 
 type FeedbackKind = 'positive' | 'negative'
 
@@ -74,6 +95,11 @@ export default function ChatPage() {
   const [sessionId, setSessionId] = useState('')
   const [incognito, setIncognito] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyLoadingOlder, setHistoryLoadingOlder] = useState(false)
+  const [historyHasMore, setHistoryHasMore] = useState(false)
+  const [historyHasNewer, setHistoryHasNewer] = useState(false)
+  const [historyTotal, setHistoryTotal] = useState(0)
+  const [scrollIntoViewMessageId, setScrollIntoViewMessageId] = useState('')
   const [pageError, setPageError] = useState('')
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [crisis, setCrisis] = useState<CrisisSupport | null>(null)
@@ -320,28 +346,18 @@ export default function ChatPage() {
     setPageError('')
     try {
       const history = await getSessionHistory(targetSessionId)
-      let historyMessages = [...(history.messages || [])]
-        .sort(
-          (left, right) =>
-            new Date(left.timestamp).getTime() -
-            new Date(right.timestamp).getTime()
-        )
-        .map<ChatMessage>((message) => ({
-          id: `history-${message.id}`,
-          dbId: message.id,
-          role: message.role,
-          content: message.content,
-          timestamp: message.timestamp,
-          emotion: message.emotion,
-          emotionIntensity: message.emotion_intensity
-        }))
+      let historyMessages = mapHistoryMessages(history.messages || [])
       const pendingDraft = getPendingReplyDraft(targetSessionId)
       if (pendingDraft) {
         historyMessages = mergePendingReply(historyMessages, pendingDraft)
       }
+      historyMessages = historyMessages.slice(-MAX_RENDERED_MESSAGES)
       loadedSessionRef.current = targetSessionId
       applySession(targetSessionId)
       setMessages(historyMessages)
+      setHistoryHasMore(Boolean(history.has_more))
+      setHistoryHasNewer(false)
+      setHistoryTotal(Number(history.total || historyMessages.length))
       setCrisis(null)
       setSuggestions([])
       setFeedbackSent({})
@@ -356,6 +372,9 @@ export default function ChatPage() {
         loadedSessionRef.current = targetSessionId
         applySession(targetSessionId)
         setMessages(mergePendingReply([], pendingDraft))
+        setHistoryHasMore(false)
+        setHistoryHasNewer(false)
+        setHistoryTotal(1)
         setCrisis(null)
         setSuggestions([])
         setFeedbackSent({})
@@ -366,6 +385,72 @@ export default function ChatPage() {
     } finally {
       setHistoryLoading(false)
     }
+  }
+
+  const loadOlderHistory = async () => {
+    const targetSessionId = sessionIdRef.current
+    const oldestMessage = messages.find(
+      (message) => typeof message.dbId === 'number'
+    )
+    if (
+      !targetSessionId ||
+      !oldestMessage?.dbId ||
+      historyLoadingOlder ||
+      !historyHasMore
+    ) {
+      return
+    }
+    setHistoryLoadingOlder(true)
+    try {
+      const history = await getSessionHistory(
+        targetSessionId,
+        HISTORY_PAGE_SIZE,
+        oldestMessage.dbId
+      )
+      const olderMessages = mapHistoryMessages(history.messages || [])
+      const existingIds = new Set(
+        messages
+          .map((message) => message.dbId)
+          .filter((id): id is number => typeof id === 'number')
+      )
+      const uniqueOlderMessages = olderMessages.filter(
+        (message) =>
+          typeof message.dbId !== 'number' || !existingIds.has(message.dbId)
+      )
+      const combinedMessages = [
+        ...uniqueOlderMessages,
+        ...messages
+      ]
+      const hasNewer = combinedMessages.length > MAX_RENDERED_MESSAGES
+      const nextMessages = hasNewer
+        ? combinedMessages.slice(0, MAX_RENDERED_MESSAGES)
+        : combinedMessages
+      const anchorMessageId = messages[0]?.id
+      setMessages(nextMessages)
+      setHistoryHasMore(Boolean(history.has_more))
+      setHistoryHasNewer(hasNewer)
+      setHistoryTotal(Number(history.total || historyTotal))
+      if (anchorMessageId) {
+        setScrollIntoViewMessageId(`message-${anchorMessageId}`)
+        setTimeout(() => setScrollIntoViewMessageId(''), 80)
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 401) {
+        routeToLogin()
+        return
+      }
+      Taro.showToast({ title: friendlyError(error), icon: 'none' })
+    } finally {
+      setHistoryLoadingOlder(false)
+    }
+  }
+
+  const returnToLatestHistory = () => {
+    if (!sessionIdRef.current) {
+      return
+    }
+    setHistoryHasNewer(false)
+    void loadHistory(sessionIdRef.current)
   }
 
   useDidShow(() => {
@@ -403,6 +488,9 @@ export default function ChatPage() {
         loadedSessionRef.current = ''
         applySession('')
         setMessages([])
+        setHistoryHasMore(false)
+        setHistoryHasNewer(false)
+        setHistoryTotal(0)
         setSuggestions([])
         setCrisis(null)
         setFeedbackSent({})
@@ -436,6 +524,9 @@ export default function ChatPage() {
     loadedSessionRef.current = ''
     applySession('')
     setMessages([])
+    setHistoryHasMore(false)
+    setHistoryHasNewer(false)
+    setHistoryTotal(0)
     setDraft('')
     setSuggestions([])
     setCrisis(null)
@@ -677,6 +768,10 @@ export default function ChatPage() {
     if (!message || busy) {
       return
     }
+    if (historyHasNewer) {
+      Taro.showToast({ title: '请先返回最新消息再继续对话', icon: 'none' })
+      return
+    }
     if (!user) {
       routeToLogin()
       return
@@ -707,11 +802,18 @@ export default function ChatPage() {
     }
 
     setDraft('')
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      assistantMessage
-    ])
+    setMessages((previous) => {
+      const nextMessages = [
+        ...previous,
+        userMessage,
+        assistantMessage
+      ]
+      if (nextMessages.length > MAX_RENDERED_MESSAGES) {
+        setHistoryHasMore(true)
+        return nextMessages.slice(-MAX_RENDERED_MESSAGES)
+      }
+      return nextMessages
+    })
     bumpScroll()
     startAssistantReply(message, assistantMessageId, coordinates)
   }
@@ -943,6 +1045,7 @@ export default function ChatPage() {
         className='chat-scroll'
         scrollY
         scrollTop={scrollTop}
+        scrollIntoView={scrollIntoViewMessageId}
         scrollWithAnimation={false}
       >
         {historyLoading ? (
@@ -973,9 +1076,37 @@ export default function ChatPage() {
           </View>
         ) : (
           <View className='chat-messages'>
+            {(historyHasMore ||
+              historyHasNewer ||
+              historyTotal > messages.length) && (
+              <View className='chat-history-window'>
+                {historyHasMore && (
+                  <Button
+                    className='chat-history-window__action'
+                    loading={historyLoadingOlder}
+                    disabled={historyLoadingOlder}
+                    onClick={() => void loadOlderHistory()}
+                  >
+                    加载更早消息
+                  </Button>
+                )}
+                {historyHasNewer && (
+                  <Button
+                    className='chat-history-window__action chat-history-window__action--latest'
+                    onClick={returnToLatestHistory}
+                  >
+                    返回最新
+                  </Button>
+                )}
+                <Text className='chat-history-window__meta'>
+                  共 {historyTotal} 条，当前显示 {messages.length} 条
+                </Text>
+              </View>
+            )}
             {messages.map((message) => (
               <MessageBubble
                 key={message.id}
+                id={`message-${message.id}`}
                 message={message}
                 showFeedback={
                   message.role === 'assistant' &&
@@ -1003,7 +1134,7 @@ export default function ChatPage() {
                 }
               />
             ))}
-            {suggestions.length > 0 && !busy && (
+            {suggestions.length > 0 && !busy && !historyHasNewer && (
               <View className='chat-suggestions'>
                 <Text className='chat-suggestions__label'>
                   想继续的话，可以这样说
@@ -1045,15 +1176,21 @@ export default function ChatPage() {
             autoHeight
             adjustPosition
             cursorSpacing={24}
-            placeholder='想说什么，都可以'
+            placeholder={
+              historyHasNewer
+                ? '返回最新消息后继续对话'
+                : '想说什么，都可以'
+            }
             placeholderClass='composer__placeholder'
             onInput={(event) => setDraft(event.detail.value)}
           />
           <Button
             className={`composer__send ${
-              !draft.trim() || busy ? 'composer__send--disabled' : ''
+              !draft.trim() || busy || historyHasNewer
+                ? 'composer__send--disabled'
+                : ''
             }`}
-            disabled={!draft.trim() || busy}
+            disabled={!draft.trim() || busy || historyHasNewer}
             onClick={() => void sendPrompt(draft)}
           >
             发送

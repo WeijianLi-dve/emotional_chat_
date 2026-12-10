@@ -162,11 +162,12 @@
   &__retry {
     margin: 0;
     padding: 0 16rpx;
-    border: 1rpx solid #dce8e3;
+    border: 1rpx solid #bdd2ca;
     border-radius: 999rpx;
-    background: rgba(255, 255, 255, 0.48);
-    color: #627a73;
+    background: rgba(247, 251, 249, 0.96);
+    color: #45675e;
     font-size: 21rpx;
+    font-weight: 500;
     line-height: 44rpx;
 
     &::after {
@@ -175,9 +176,10 @@
   }
 
   &__copy--light {
-    border-color: rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.12);
-    color: rgba(246, 251, 248, 0.78);
+    border-color: #9ebdb3;
+    background: #e8f2ee;
+    color: #2f655b;
+    font-weight: 600;
   }
 
   &__retry {

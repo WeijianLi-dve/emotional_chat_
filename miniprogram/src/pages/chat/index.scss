@@ -247,6 +247,42 @@
   padding-top: 24rpx;
 }
 
+.chat-history-window {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin: 4rpx 30rpx 22rpx;
+  padding: 14rpx 16rpx;
+  border: 1rpx solid #d7e5df;
+  border-radius: 18rpx;
+  background: rgba(247, 251, 249, 0.72);
+
+  &__action {
+    margin: 0;
+    padding: 0 16rpx;
+    border: 1rpx solid #bdd2ca;
+    border-radius: 999rpx;
+    background: #f8fbf9;
+    color: #45675e;
+    font-size: 21rpx;
+    line-height: 48rpx;
+
+    &--latest {
+      border-color: #8db4a8;
+      background: #e4f0eb;
+      color: #28564c;
+      font-weight: 600;
+    }
+  }
+
+  &__meta {
+    margin-left: auto;
+    color: #859891;
+    font-size: 19rpx;
+  }
+}
+
 .chat-suggestions {
   margin: 4rpx 30rpx 20rpx;
 
