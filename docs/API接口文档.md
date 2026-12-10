@@ -2215,6 +2215,7 @@ GET   /chat/sessions/{session_id}/export?format=markdown
 | conversation_mode | string | listen | `listen`、`organize`、`action`、`quiet` |
 | use_long_term_memory | boolean | true | 本轮是否检索并写入长期记忆 |
 | excluded_memory_ids | JSON array string | `[]` | 本轮临时排除的长期记忆 ID |
+| resume_partial | string | 空 | 客户端保存的未完成回答片段，用于从断点继续生成 |
 
 无痕模式仍会执行危机识别；高风险事件按安全策略保留必要审计，这是安全兜底，
 不是普通聊天内容持久化。
@@ -2223,6 +2224,14 @@ GET   /chat/sessions/{session_id}/export?format=markdown
 意图、危机识别或求助资源策略。`use_long_term_memory=false` 时不会注入长期记忆、
 用户确认摘要或长对话压缩摘要，也不会新增长期记忆；`excluded_memory_ids` 只过滤
 本轮指定记忆，不会删除记忆本身。
+
+断点续写时，`message` 仍需提交产生该回答的原始用户问题，`resume_partial`
+提交已经收到的回答片段。服务端只把新增内容流式返回；续写成功后会保存
+“原始用户消息 + 完整合并回答”，不会把残缺片段作为新的用户问题写入历史。
+
+结构化 `done` 事件中的 `suggestions` 表示给 AI 的回复建议，不能直接作为用户
+快捷输入。小程序等客户端应使用 `quick_replies` 展示快捷回复；该字段只包含
+用户第一人称可发送的话，不包含“今天感觉怎么样”等 AI 口吻的反问句。
 
 `/multimodal/audio/transcribe` 支持前端录音兜底。前端会把浏览器录音在本地解码并
 编码为 16kHz、16-bit、单声道 WAV；后端使用 `WHISPER_MODEL` 指定的本地模型，

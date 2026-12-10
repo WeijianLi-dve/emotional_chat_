@@ -11,11 +11,13 @@ import Taro, {
 } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import CrisisPanel from '../../components/CrisisPanel'
+import EmotionCharts from '../../components/EmotionCharts'
 import {
   analyzeEmotion,
   ApiError,
   createMoodJournal,
   friendlyError,
+  getEmotionCalendar,
   getEmotionTrend,
   getMoodJournals,
   getPersonalDashboard
@@ -28,6 +30,7 @@ import {
 } from '../../services/storage'
 import type {
   EmotionAnalysisResult,
+  EmotionCalendar,
   EmotionDashboard,
   EmotionTrend,
   MoodJournalEntry,
@@ -62,6 +65,7 @@ const MOOD_OPTIONS = [
 export default function EmotionPage() {
   const [dashboard, setDashboard] = useState<EmotionDashboard | null>(null)
   const [trend, setTrend] = useState<EmotionTrend | null>(null)
+  const [calendars, setCalendars] = useState<EmotionCalendar[]>([])
   const [journals, setJournals] = useState<MoodJournalEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -111,10 +115,25 @@ export default function EmotionPage() {
     loadingRef.current = true
     setLoading(true)
     setError('')
-    const [dashboardResult, trendResult, journalResult] = await Promise.allSettled([
+    const now = new Date()
+    const currentYear = now.getFullYear()
+    const currentMonth = now.getMonth() + 1
+    const previousMonthDate = new Date(currentYear, now.getMonth() - 1, 1)
+    const [
+      dashboardResult,
+      trendResult,
+      journalResult,
+      currentCalendarResult,
+      previousCalendarResult
+    ] = await Promise.allSettled([
       getPersonalDashboard(),
       getEmotionTrend(20),
-      getMoodJournals(6)
+      getMoodJournals(6),
+      getEmotionCalendar(currentYear, currentMonth),
+      getEmotionCalendar(
+        previousMonthDate.getFullYear(),
+        previousMonthDate.getMonth() + 1
+      )
     ])
 
     if (dashboardResult.status === 'fulfilled') {
@@ -149,6 +168,34 @@ export default function EmotionPage() {
       journalResult.reason.statusCode !== 401
     ) {
       setError((current) => current || friendlyError(journalResult.reason))
+    }
+
+    if (
+      (currentCalendarResult.status === 'rejected' &&
+        currentCalendarResult.reason instanceof ApiError &&
+        currentCalendarResult.reason.statusCode === 401) ||
+      (previousCalendarResult.status === 'rejected' &&
+        previousCalendarResult.reason instanceof ApiError &&
+        previousCalendarResult.reason.statusCode === 401)
+    ) {
+      routeToLogin()
+      return
+    }
+    const loadedCalendars =
+      currentCalendarResult.status === 'fulfilled'
+        ? [
+            previousCalendarResult.status === 'fulfilled'
+              ? previousCalendarResult.value
+              : null,
+            currentCalendarResult.value
+          ].filter(
+            (calendar): calendar is EmotionCalendar => Boolean(calendar)
+          )
+        : []
+    if (loadedCalendars.length > 0) {
+      setCalendars(loadedCalendars)
+    } else if (currentCalendarResult.status === 'rejected') {
+      setError((current) => current || friendlyError(currentCalendarResult.reason))
     }
 
     if (
@@ -263,6 +310,26 @@ export default function EmotionPage() {
       )
       setSavedJournalId(entry.entry_id)
       Taro.showToast({ title: '这一刻已记下', icon: 'none' })
+      const now = new Date()
+      void getEmotionCalendar(now.getFullYear(), now.getMonth() + 1)
+        .then((updatedCalendar) => {
+          setCalendars((previous) =>
+            [
+              ...previous.filter(
+                (calendar) =>
+                  calendar.year !== updatedCalendar.year ||
+                  calendar.month !== updatedCalendar.month
+              ),
+              updatedCalendar
+            ].sort(
+              (left, right) =>
+                left.year * 100 +
+                left.month -
+                (right.year * 100 + right.month)
+            )
+          )
+        })
+        .catch(() => undefined)
     } catch (saveError) {
       if (saveError instanceof ApiError && saveError.statusCode === 401) {
         routeToLogin()
@@ -416,6 +483,8 @@ export default function EmotionPage() {
           </Button>
         </View>
       )}
+
+      {calendars.length > 0 && <EmotionCharts calendars={calendars} />}
 
       <View className='emotion-panel'>
         <View className='emotion-panel__heading'>

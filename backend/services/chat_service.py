@@ -741,6 +741,10 @@ class ChatService:
                 "session_id": fallback_response.session_id,
                 "emotion": fallback_response.emotion or emotion,
                 "suggestions": fallback_response.suggestions or [],
+                "quick_replies": self._quick_replies_for_emotion(
+                    fallback_response.emotion or emotion,
+                    request.conversation_mode,
+                ),
                 "used_rag": bool(
                     (fallback_response.context or {}).get("used_rag")
                 ),
@@ -804,8 +808,12 @@ class ChatService:
         rag_context = ""
         used_rag = False
         rag_retrieval: Dict[str, Any] = {}
-        contextual_follow_up = self._is_contextual_follow_up(message)
+        contextual_follow_up = self._is_contextual_follow_up(
+            message
+        ) or bool(request.resume_partial)
         if (
+            not request.resume_partial
+            and
             self.rag_enabled
             and self.rag_service
             and admin_operations_service.is_flag_enabled("rag_enabled", True)
@@ -843,6 +851,21 @@ class ChatService:
             deep_thinking=bool(request.deep_thinking),
             conversation_mode=request.conversation_mode,
         )
+        resume_partial = (request.resume_partial or "").strip()
+        if resume_partial:
+            messages.extend(
+                [
+                    {"role": "assistant", "content": resume_partial},
+                    {
+                        "role": "user",
+                        "content": (
+                            "请从上面这段未完成回答的断点自然继续。"
+                            "只输出后续内容，不要重复已有内容，"
+                            "不要添加“继续”等前缀。"
+                        ),
+                    },
+                ]
+            )
 
         full_response = ""
         buffer_for_review = bool(
@@ -888,17 +911,25 @@ class ChatService:
             if not buffer_for_review:
                 yield {"type": "token", "content": full_response}
 
+        persisted_response = (
+            f"{resume_partial}{full_response}"
+            if resume_partial
+            else full_response
+        )
+
         if buffer_for_review and RAGComplianceService is not None:
-            compliance = RAGComplianceService().review_answer(full_response)
+            compliance = RAGComplianceService().review_answer(
+                persisted_response
+            )
             rag_compliance = compliance.public_dict()
             if not compliance.safe:
-                full_response = compliance.replacement
-            async for chunk in self._text_chunks(full_response):
+                persisted_response = compliance.replacement
+            async for chunk in self._text_chunks(persisted_response):
                 yield {"type": "token", "content": chunk}
 
         model_latency = time.perf_counter() - start_time
         estimated_input = max(1, sum(len(item.get("content", "")) for item in messages) // 4)
-        estimated_output = max(1, len(full_response) // 4)
+        estimated_output = max(1, len(persisted_response) // 4)
         estimated_cost = (
             estimated_input / 1000 * Config.MODEL_INPUT_COST_PER_1K
             + estimated_output / 1000 * Config.MODEL_OUTPUT_COST_PER_1K
@@ -976,7 +1007,7 @@ class ChatService:
             session_id=session_id,
             user_id=user_id,
             message=message,
-            response_text=full_response,
+            response_text=persisted_response,
             emotion=emotion,
             emotion_intensity=emotion_intensity,
             metadata=response_metadata,
@@ -990,7 +1021,7 @@ class ChatService:
                     session_id=session_id,
                     user_id=user_id,
                     user_message=message,
-                    bot_response=full_response,
+                    bot_response=persisted_response,
                     emotion=emotion,
                     emotion_intensity=emotion_intensity,
                 )
@@ -1003,7 +1034,7 @@ class ChatService:
                 runtime_reflection = await runtime_skill_service.finalize(
                     runtime_state,
                     user_message=message,
-                    response=full_response,
+                    response=persisted_response,
                     persist_memory=bool(request.use_long_term_memory),
                 )
             except Exception as exc:
@@ -1029,7 +1060,7 @@ class ChatService:
                     user_id,
                     session_id,
                     message,
-                    full_response,
+                    persisted_response,
                     time.perf_counter() - start_time,
                     self.chat_engine.model,
                     crisis_triggered=bool(
@@ -1046,6 +1077,10 @@ class ChatService:
             "session_id": session_id,
             "emotion": emotion,
             "suggestions": suggestions,
+            "quick_replies": self._quick_replies_for_emotion(
+                emotion,
+                request.conversation_mode,
+            ),
             "used_rag": used_rag,
             "crisis": safety_assessment.public_dict(),
             "context": {
@@ -1400,6 +1435,69 @@ class ChatService:
         for index in range(0, len(text), size):
             yield text[index : index + size]
             await asyncio.sleep(0.01)
+
+    @staticmethod
+    def _quick_replies_for_emotion(
+        emotion: str,
+        conversation_mode: str = "listen",
+    ) -> List[str]:
+        """Return user-voice replies, never assistant questions or advice."""
+        if conversation_mode == "quiet":
+            return ["我想先安静待一会儿", "我想慢慢说一点"]
+        replies = {
+            "happy": [
+                "我想分享一件开心的事",
+                "陪我记住这个瞬间",
+            ],
+            "excited": [
+                "我有一件期待的事想说",
+                "陪我聊聊接下来想做什么",
+            ],
+            "sad": [
+                "我想说说发生了什么",
+                "先陪我待一会儿",
+                "我想找点让自己好受一点的方法",
+            ],
+            "angry": [
+                "我想说说让我生气的事",
+                "先陪我冷静一下",
+                "帮我看看接下来怎么处理",
+            ],
+            "frustrated": [
+                "我想说说让我受挫的事",
+                "陪我换个角度想一想",
+            ],
+            "anxious": [
+                "我想说说我在担心什么",
+                "教我一个缓一缓的方法",
+                "陪我慢慢理一理",
+            ],
+            "lonely": [
+                "我想有人陪我说说话",
+                "我最近总是一个人",
+                "先陪我待一会儿",
+            ],
+            "confused": [
+                "我有点乱，想理一理",
+                "帮我区分感受和事情",
+                "陪我慢慢想",
+            ],
+            "tired": [
+                "我最近真的很累",
+                "我想先歇一会儿",
+                "陪我看看怎么减少一点负担",
+            ],
+            "grateful": [
+                "我想分享一件温暖的事",
+                "我想记住这份感谢",
+            ],
+            "neutral": [
+                "我想聊聊今天发生的事",
+                "陪我整理一下思绪",
+                "我想先安静待一会儿",
+            ],
+        }
+        return replies.get(emotion, replies["neutral"])
     
     async def _chat_with_memory(self, request: ChatRequest) -> ChatResponse:
         """使用记忆系统的聊天"""

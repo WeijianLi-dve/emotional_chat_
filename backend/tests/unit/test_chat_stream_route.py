@@ -66,6 +66,7 @@ async def test_stream_route_always_delegates_to_chat_service(monkeypatch):
         conversation_mode="listen",
         use_long_term_memory="true",
         excluded_memory_ids="[]",
+        resume_partial="",
         files=[],
     )
     chunks = []

@@ -68,6 +68,27 @@ export interface EmotionTrend {
   sample_size: number
 }
 
+export interface EmotionCalendarDay {
+  date: string
+  analysis_count: number
+  average_intensity: number
+  dominant_emotion?: string | null
+  checkins: number
+  journal_entries: number
+  journal_moods?: Record<string, number>
+  progress?: number | null
+}
+
+export interface EmotionCalendar {
+  year: number
+  month: number
+  active_days: number
+  total_analyses: number
+  average_intensity: number
+  dominant_emotion?: string | null
+  days: EmotionCalendarDay[]
+}
+
 export interface EmotionAnalysisResult {
   emotion: string
   confidence: number
@@ -103,9 +124,19 @@ export interface ChatMessage {
   streaming?: boolean
   stopped?: boolean
   error?: boolean
+  errorDetail?: string
+  streamHint?: string
   emotion?: string
   emotionIntensity?: number
   dbId?: number
+}
+
+export interface PendingReplyDraft {
+  sessionId: string
+  userMessage: string
+  assistantContent: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface SessionSummary {
@@ -147,6 +178,7 @@ export interface ChatDoneEvent {
   emotion?: string
   emotion_intensity?: number
   suggestions?: string[]
+  quick_replies?: string[]
   crisis?: CrisisSupport
   context?: Record<string, unknown>
 }

@@ -26,6 +26,15 @@ const decoded = splitBytes('我在，慢慢说。', [1, 4, 8])
   .join('') + decoder.finish()
 assert.equal(decoded, '我在，慢慢说。')
 
+const emojiDecoder = new Utf8StreamDecoder()
+const emojiBytes = encode('🌿')
+const emojiStream = [
+  emojiDecoder.decode(emojiBytes.slice(0, 1)),
+  emojiDecoder.decode(emojiBytes.slice(1, 3)),
+  emojiDecoder.decode(emojiBytes.slice(3))
+].join('') + emojiDecoder.finish()
+assert.equal(emojiStream, '🌿')
+
 const parser = new SseLineParser()
 const events = [
   ...parser.push('data: {"type":"token","content":"你'),
@@ -42,6 +51,7 @@ const safeMarkdown = markdownToRichText('<script>alert(1)</script>\n\n**稳住**
 assert.ok(safeMarkdown.includes('&lt;script&gt;'))
 assert.ok(!safeMarkdown.includes('<script>'))
 assert.ok(safeMarkdown.includes('<strong>稳住</strong>'))
+assert.ok(markdownToRichText('慢慢来 🌿').includes('🌿'))
 
 assert.equal(
   requiresCurrentLocation('今天雾蒙蒙的天气就像我的心情一样'),

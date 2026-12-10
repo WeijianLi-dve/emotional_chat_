@@ -744,6 +744,7 @@ async def chat_stream(
     conversation_mode: str = Form("listen"),
     use_long_term_memory: str = Form("true"),
     excluded_memory_ids: str = Form("[]"),
+    resume_partial: str = Form(""),
     files: List[UploadFile] = File(default=[])
 ):
     """
@@ -804,6 +805,7 @@ async def chat_stream(
                 str(use_long_term_memory).lower() == "true"
             ),
             excluded_memory_ids=_safe_json_list(excluded_memory_ids),
+            resume_partial=resume_partial,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

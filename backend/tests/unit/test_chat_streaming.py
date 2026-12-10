@@ -92,6 +92,22 @@ class FakeRuntimeSkills:
         return {"success": True}
 
 
+def test_quick_replies_use_user_voice():
+    for emotion in [
+        "happy",
+        "sad",
+        "angry",
+        "anxious",
+        "lonely",
+        "confused",
+        "neutral",
+    ]:
+        replies = ChatService._quick_replies_for_emotion(emotion)
+        assert replies
+        assert all("你" not in reply for reply in replies)
+        assert all(not reply.endswith("？") for reply in replies)
+
+
 @pytest.mark.asyncio
 async def test_stream_chat_emits_multiple_tokens_and_done(monkeypatch):
     service = ChatService.__new__(ChatService)
@@ -143,6 +159,67 @@ async def test_stream_chat_emits_multiple_tokens_and_done(monkeypatch):
     assert events[-1]["context"]["runtime_skills"]["planning"]["strategy"] == (
         "direct_response"
     )
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_resumes_partial_response_and_persists_combined_text(
+    monkeypatch,
+):
+    service = ChatService.__new__(ChatService)
+    service.enhanced_processor_enabled = False
+    service.safety_service = CrisisSafetyService()
+    service.chat_engine = FakeEngine()
+    service.intent_enabled = False
+    service.rag_enabled = False
+    service.context_service = FakeContextService()
+    service.memory_service = FakeMemoryService()
+    captured_messages = []
+    persisted = {}
+
+    async def recent_messages(session_id, limit=5):
+        return []
+
+    async def conversation_history(session_id, limit=5):
+        return []
+
+    async def persist_turn(**kwargs):
+        persisted.update(kwargs)
+
+    async def stream_tokens(messages, *, temperature, max_tokens):
+        captured_messages.extend(messages)
+        yield "我还在。"
+
+    monkeypatch.setattr(
+        "backend.services.chat_service.runtime_skill_service",
+        FakeRuntimeSkills(),
+    )
+    service._get_recent_user_messages = recent_messages
+    service._get_conversation_history = conversation_history
+    service._persist_stream_turn = persist_turn
+    service._stream_model_tokens = stream_tokens
+
+    events = [
+        event
+        async for event in service.stream_chat(
+            ChatRequest(
+                message="原问题",
+                user_id="alice",
+                session_id="resume-session",
+                resume_partial="我先陪你停一会儿。",
+            )
+        )
+    ]
+
+    assert [event["content"] for event in events if event["type"] == "token"] == [
+        "我还在。"
+    ]
+    assert captured_messages[-2] == {
+        "role": "assistant",
+        "content": "我先陪你停一会儿。",
+    }
+    assert "断点自然继续" in captured_messages[-1]["content"]
+    assert persisted["message"] == "原问题"
+    assert persisted["response_text"] == "我先陪你停一会儿。我还在。"
 
 
 @pytest.mark.asyncio

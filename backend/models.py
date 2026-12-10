@@ -29,6 +29,7 @@ class ChatRequest(BaseModel):
     conversation_mode: str = "listen"
     use_long_term_memory: bool = True
     excluded_memory_ids: List[str] = []
+    resume_partial: Optional[str] = None
 
     @root_validator(skip_on_failure=True)
     def validate_location(cls, values):
@@ -50,6 +51,8 @@ class ChatRequest(BaseModel):
                 "conversation_mode 必须是 listen、organize、action 或 quiet"
             )
         values["conversation_mode"] = mode
+        resume_partial = str(values.get("resume_partial") or "").strip()
+        values["resume_partial"] = resume_partial[:12000] or None
         return values
 
 class RenameSessionRequest(BaseModel):

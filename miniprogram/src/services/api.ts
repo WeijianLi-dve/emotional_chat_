@@ -2,6 +2,7 @@ import Taro from '@tarojs/taro'
 import type {
   AuthSession,
   AuthUser,
+  EmotionCalendar,
   EmotionAnalysisResult,
   EmotionDashboard,
   EmotionTrend,
@@ -231,6 +232,15 @@ export async function getEmotionTrend(window = 20): Promise<EmotionTrend> {
   }
   return request<EmotionTrend>(
     `/api/emotion/trend/${encodeURIComponent(user.user_id)}?window=${window}`
+  )
+}
+
+export async function getEmotionCalendar(
+  year: number,
+  month: number
+): Promise<EmotionCalendar> {
+  return request<EmotionCalendar>(
+    `/growth/calendar?year=${year}&month=${month}`
   )
 }
 

@@ -24,10 +24,13 @@ import {
 } from '../../services/chatStream'
 import {
   clearAuth,
+  clearPendingReplyDraft,
   consumePendingChatPrompt,
   getActiveSessionId,
+  getPendingReplyDraft,
   getPreferences,
   getToken,
+  savePendingReplyDraft,
   setActiveSessionId
 } from '../../services/storage'
 import type {
@@ -35,7 +38,8 @@ import type {
   ChatDoneEvent,
   ChatMessage,
   CrisisSupport,
-  CurrentCoordinates
+  CurrentCoordinates,
+  PendingReplyDraft
 } from '../../types/api'
 import { createLocalId } from '../../utils/format'
 import { requiresCurrentLocation } from '../../utils/locationIntent'
@@ -46,6 +50,19 @@ const STARTER_PROMPTS = [
   '我有点说不清',
   '陪我理一理'
 ]
+
+const SLOW_HINTS = [
+  {
+    delay: 7_000,
+    text: '心屿还在组织回答，可以继续等待。'
+  },
+  {
+    delay: 24_000,
+    text: '这次比平时久一些。你可以继续等，也可以停止后重新回答。'
+  }
+]
+const REPLY_START_TIMEOUT_MS = 90_000
+const REPLY_STALL_TIMEOUT_MS = 45_000
 
 type FeedbackKind = 'positive' | 'negative'
 
@@ -71,8 +88,22 @@ export default function ChatPage() {
   } | null>(null)
   const sessionIdRef = useRef('')
   const loadedSessionRef = useRef('')
+  const activeReplyIdRef = useRef('')
+  const replyHintTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
+  const replyWatchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingDraftFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  )
+  const activeDraftSessionIdRef = useRef('')
+  const activeDraftUserMessageRef = useRef('')
+  const activeDraftContentRef = useRef('')
+  const activeDraftCreatedAtRef = useRef('')
 
   const routeToLogin = () => {
+    activeDraftSessionIdRef.current = ''
+    activeDraftUserMessageRef.current = ''
+    activeDraftContentRef.current = ''
+    activeDraftCreatedAtRef.current = ''
     clearAuth()
     Taro.reLaunch({ url: '/pages/login/index' })
   }
@@ -87,31 +118,209 @@ export default function ChatPage() {
     setScrollTop((value) => value + 1)
   }
 
-  useEffect(
-    () => () => {
+  const flushPendingReplyDraft = () => {
+    if (pendingDraftFlushTimerRef.current) {
+      clearTimeout(pendingDraftFlushTimerRef.current)
+      pendingDraftFlushTimerRef.current = null
+    }
+    const activeSessionId = activeDraftSessionIdRef.current
+    if (!activeSessionId || !activeDraftUserMessageRef.current) {
+      return
+    }
+    const now = new Date().toISOString()
+    savePendingReplyDraft({
+      sessionId: activeSessionId,
+      userMessage: activeDraftUserMessageRef.current,
+      assistantContent: activeDraftContentRef.current,
+      createdAt: activeDraftCreatedAtRef.current || now,
+      updatedAt: now
+    })
+  }
+
+  const schedulePendingReplyDraft = () => {
+    if (pendingDraftFlushTimerRef.current) {
+      return
+    }
+    pendingDraftFlushTimerRef.current = setTimeout(() => {
+      pendingDraftFlushTimerRef.current = null
+      flushPendingReplyDraft()
+    }, 350)
+  }
+
+  const clearActiveDraft = () => {
+    if (pendingDraftFlushTimerRef.current) {
+      clearTimeout(pendingDraftFlushTimerRef.current)
+      pendingDraftFlushTimerRef.current = null
+    }
+    activeDraftSessionIdRef.current = ''
+    activeDraftUserMessageRef.current = ''
+    activeDraftContentRef.current = ''
+    activeDraftCreatedAtRef.current = ''
+  }
+
+  const clearReplyHintTimers = () => {
+    replyHintTimersRef.current.forEach(clearTimeout)
+    replyHintTimersRef.current = []
+  }
+
+  const clearReplyTimers = () => {
+    clearReplyHintTimers()
+    if (replyWatchdogRef.current) {
+      clearTimeout(replyWatchdogRef.current)
+      replyWatchdogRef.current = null
+    }
+    activeReplyIdRef.current = ''
+  }
+
+  const armReplyWatchdog = (
+    assistantMessageId: string,
+    timeoutMs: number,
+    detail: string
+  ) => {
+    if (replyWatchdogRef.current) {
+      clearTimeout(replyWatchdogRef.current)
+    }
+    replyWatchdogRef.current = setTimeout(() => {
+      if (activeReplyIdRef.current !== assistantMessageId) {
+        return
+      }
       streamControllerRef.current?.cancel()
       streamControllerRef.current = null
+      activeReplyIdRef.current = ''
+      setBusy(false)
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === assistantMessageId
+            ? {
+                ...message,
+                streaming: false,
+                error: true,
+                streamHint: undefined,
+                errorDetail: detail
+              }
+            : message
+        )
+      )
+      flushPendingReplyDraft()
+      bumpScroll()
+    }, timeoutMs)
+  }
+
+  const scheduleReplyProgress = (assistantMessageId: string) => {
+    clearReplyTimers()
+    activeReplyIdRef.current = assistantMessageId
+    replyHintTimersRef.current = SLOW_HINTS.map((hint) =>
+      setTimeout(() => {
+        if (activeReplyIdRef.current !== assistantMessageId) {
+          return
+        }
+        setMessages((previous) =>
+          previous.map((message) =>
+            message.id === assistantMessageId && message.streaming
+              ? { ...message, streamHint: hint.text }
+              : message
+          )
+        )
+      }, hint.delay)
+    )
+    armReplyWatchdog(
+      assistantMessageId,
+      REPLY_START_TIMEOUT_MS,
+      '等待回复超过 90 秒。网络或模型响应较慢，已保留已经收到的内容。'
+    )
+  }
+
+  useEffect(
+    () => () => {
+      flushPendingReplyDraft()
+      streamControllerRef.current?.cancel()
+      streamControllerRef.current = null
+      replyHintTimersRef.current.forEach(clearTimeout)
+      replyHintTimersRef.current = []
+      if (replyWatchdogRef.current) {
+        clearTimeout(replyWatchdogRef.current)
+        replyWatchdogRef.current = null
+      }
+      activeReplyIdRef.current = ''
     },
     []
   )
 
   useDidHide(() => {
     if (!incognito) {
+      flushPendingReplyDraft()
       return
     }
     streamControllerRef.current?.cancel()
     streamControllerRef.current = null
+    clearReplyTimers()
     setBusy(false)
     resetConversation()
     setIncognito(false)
   })
+
+  const mergePendingReply = (
+    historyMessages: ChatMessage[],
+    pendingDraft: PendingReplyDraft
+  ): ChatMessage[] => {
+    const partial = pendingDraft.assistantContent.trim()
+    const matchingUserIndex = historyMessages.reduce(
+      (latestIndex, message, index) =>
+        message.role === 'user' &&
+        message.content === pendingDraft.userMessage
+          ? index
+          : latestIndex,
+      -1
+    )
+    const assistantAfterUser =
+      matchingUserIndex >= 0
+        ? historyMessages
+            .slice(matchingUserIndex + 1)
+            .find((message) => message.role === 'assistant')
+        : undefined
+    const persistedCompletely =
+      assistantAfterUser &&
+      (!partial || assistantAfterUser.content.startsWith(partial))
+    if (persistedCompletely) {
+      clearPendingReplyDraft(pendingDraft.sessionId)
+      return historyMessages
+    }
+
+    const nextMessages = [...historyMessages]
+    const lastMessage = nextMessages[nextMessages.length - 1]
+    if (
+      !lastMessage ||
+      lastMessage.role !== 'user' ||
+      lastMessage.content !== pendingDraft.userMessage
+    ) {
+      nextMessages.push({
+        id: `pending-user-${pendingDraft.sessionId}`,
+        role: 'user',
+        content: pendingDraft.userMessage,
+        timestamp: pendingDraft.createdAt
+      })
+    }
+    nextMessages.push({
+      id: `pending-assistant-${pendingDraft.sessionId}`,
+      role: 'assistant',
+      content: pendingDraft.assistantContent,
+      timestamp: pendingDraft.updatedAt,
+      streaming: false,
+      error: !partial,
+      stopped: Boolean(partial),
+      errorDetail: partial
+        ? '上次回答在这里中断。可以继续生成，已完成部分不会丢失。'
+        : '上次回答没有开始返回。可以重新回答这条问题。'
+    })
+    return nextMessages
+  }
 
   const loadHistory = async (targetSessionId: string) => {
     setHistoryLoading(true)
     setPageError('')
     try {
       const history = await getSessionHistory(targetSessionId)
-      const historyMessages = [...(history.messages || [])]
+      let historyMessages = [...(history.messages || [])]
         .sort(
           (left, right) =>
             new Date(left.timestamp).getTime() -
@@ -126,6 +335,10 @@ export default function ChatPage() {
           emotion: message.emotion,
           emotionIntensity: message.emotion_intensity
         }))
+      const pendingDraft = getPendingReplyDraft(targetSessionId)
+      if (pendingDraft) {
+        historyMessages = mergePendingReply(historyMessages, pendingDraft)
+      }
       loadedSessionRef.current = targetSessionId
       applySession(targetSessionId)
       setMessages(historyMessages)
@@ -136,6 +349,17 @@ export default function ChatPage() {
     } catch (error) {
       if (error instanceof ApiError && error.statusCode === 401) {
         routeToLogin()
+        return
+      }
+      const pendingDraft = getPendingReplyDraft(targetSessionId)
+      if (error instanceof ApiError && error.statusCode === 404 && pendingDraft) {
+        loadedSessionRef.current = targetSessionId
+        applySession(targetSessionId)
+        setMessages(mergePendingReply([], pendingDraft))
+        setCrisis(null)
+        setSuggestions([])
+        setFeedbackSent({})
+        setTimeout(() => setScrollTop((value) => value + 1), 40)
         return
       }
       setPageError(friendlyError(error))
@@ -189,17 +413,26 @@ export default function ChatPage() {
   const stopGeneration = () => {
     streamControllerRef.current?.cancel()
     streamControllerRef.current = null
+    clearReplyTimers()
+    flushPendingReplyDraft()
     setBusy(false)
     setMessages((previous) =>
       previous.map((message) =>
         message.streaming
-          ? { ...message, streaming: false, stopped: true }
+          ? {
+              ...message,
+              streaming: false,
+              stopped: true,
+              streamHint: undefined
+            }
           : message
       )
     )
   }
 
   const resetConversation = () => {
+    clearReplyTimers()
+    clearActiveDraft()
     loadedSessionRef.current = ''
     applySession('')
     setMessages([])
@@ -295,6 +528,150 @@ export default function ChatPage() {
     }
   }
 
+  const startAssistantReply = (
+    message: string,
+    assistantMessageId: string,
+    coordinates: CurrentCoordinates | null,
+    resumePartial = ''
+  ) => {
+    let activeSessionId = sessionIdRef.current
+    if (!activeSessionId) {
+      activeSessionId = createLocalId(incognito ? 'incognito' : 'session')
+      if (incognito) {
+        sessionIdRef.current = activeSessionId
+      } else {
+        applySession(activeSessionId)
+      }
+    }
+    if (!incognito) {
+      activeDraftSessionIdRef.current = activeSessionId
+      activeDraftUserMessageRef.current = message
+      activeDraftContentRef.current = resumePartial
+      activeDraftCreatedAtRef.current = new Date().toISOString()
+      flushPendingReplyDraft()
+    }
+
+    setPageError('')
+    setSuggestions([])
+    setCrisis(null)
+    setBusy(true)
+    scheduleReplyProgress(assistantMessageId)
+
+    const preferences = getPreferences()
+    let setupFailed = false
+    const controller = sendChatStream(
+      {
+        message,
+        sessionId: activeSessionId,
+        useLongTermMemory: preferences.useLongTermMemory,
+        conversationMode: preferences.conversationMode,
+        incognito,
+        resumePartial: resumePartial || undefined,
+        latitude: coordinates?.latitude,
+        longitude: coordinates?.longitude
+      },
+      {
+        onStart: () => {
+          setMessages((previous) =>
+            previous.map((item) =>
+              item.id === assistantMessageId && item.streaming
+                ? { ...item, streamHint: '心屿已连接，正在组织回答。' }
+                : item
+            )
+          )
+        },
+        onToken: (content) => {
+          clearReplyHintTimers()
+          armReplyWatchdog(
+            assistantMessageId,
+            REPLY_STALL_TIMEOUT_MS,
+            '回答停顿超过 45 秒。已保留收到的内容，可以重新回答。'
+          )
+          if (!incognito) {
+            activeDraftContentRef.current += content
+            schedulePendingReplyDraft()
+          }
+          setMessages((previous) =>
+            previous.map((item) =>
+              item.id === assistantMessageId
+                ? {
+                    ...item,
+                    content: item.content + content,
+                    streamHint: undefined
+                  }
+                : item
+            )
+          )
+          bumpScroll()
+        },
+        onDone: (result: ChatDoneEvent) => {
+          clearReplyTimers()
+          clearPendingReplyDraft(activeSessionId)
+          clearActiveDraft()
+          const nextSessionId = result.session_id || sessionIdRef.current
+          if (!incognito) {
+            loadedSessionRef.current = nextSessionId
+            applySession(nextSessionId)
+          }
+          setMessages((previous) =>
+            previous.map((item) =>
+              item.id === assistantMessageId
+                ? {
+                    ...item,
+                    streaming: false,
+                    error: false,
+                    stopped: false,
+                    errorDetail: undefined,
+                    streamHint: undefined,
+                    emotion: result.emotion,
+                    emotionIntensity: result.emotion_intensity
+                  }
+                : item
+            )
+          )
+          setSuggestions(
+            Array.isArray(result.quick_replies)
+              ? result.quick_replies
+              : []
+          )
+          setCrisis(
+            result.crisis?.requires_support_panel ? result.crisis : null
+          )
+          setBusy(false)
+          streamControllerRef.current = null
+          bumpScroll()
+        },
+        onError: (errorMessage) => {
+          setupFailed = true
+          clearReplyTimers()
+          flushPendingReplyDraft()
+          setMessages((previous) =>
+            previous.map((item) =>
+              item.id === assistantMessageId
+                ? {
+                    ...item,
+                    streaming: false,
+                    error: true,
+                    stopped: false,
+                    streamHint: undefined,
+                    errorDetail:
+                      errorMessage || '回复没有完整送达，请重新回答。'
+                  }
+                : item
+            )
+          )
+          setBusy(false)
+          streamControllerRef.current = null
+          bumpScroll()
+        },
+        onAuthExpired: routeToLogin
+      }
+    )
+    if (!setupFailed) {
+      streamControllerRef.current = controller
+    }
+  }
+
   const sendPrompt = async (input: string) => {
     const message = input.trim()
     if (!message || busy) {
@@ -330,88 +707,117 @@ export default function ChatPage() {
     }
 
     setDraft('')
-    setPageError('')
-    setSuggestions([])
-    setCrisis(null)
-    setBusy(true)
     setMessages((previous) => [
       ...previous,
       userMessage,
       assistantMessage
     ])
     bumpScroll()
+    startAssistantReply(message, assistantMessageId, coordinates)
+  }
 
-    const preferences = getPreferences()
-    streamControllerRef.current = sendChatStream(
-      {
-        message,
-        sessionId: sessionIdRef.current,
-        useLongTermMemory: preferences.useLongTermMemory,
-        conversationMode: preferences.conversationMode,
-        incognito,
-        latitude: coordinates?.latitude,
-        longitude: coordinates?.longitude
-      },
-      {
-        onToken: (content) => {
-          setMessages((previous) =>
-            previous.map((item) =>
-              item.id === assistantMessageId
-                ? { ...item, content: item.content + content }
-                : item
-            )
-          )
-          bumpScroll()
-        },
-        onDone: (result: ChatDoneEvent) => {
-          const nextSessionId = result.session_id || sessionIdRef.current
-          if (!incognito) {
-            loadedSessionRef.current = nextSessionId
-            applySession(nextSessionId)
-          }
-          setMessages((previous) =>
-            previous.map((item) =>
-              item.id === assistantMessageId
-                ? {
-                    ...item,
-                    streaming: false,
-                    emotion: result.emotion,
-                    emotionIntensity: result.emotion_intensity
-                  }
-                : item
-            )
-          )
-          setSuggestions(
-            Array.isArray(result.suggestions) ? result.suggestions : []
-          )
-          setCrisis(
-            result.crisis?.requires_support_panel ? result.crisis : null
-          )
-          setBusy(false)
-          streamControllerRef.current = null
-          bumpScroll()
-        },
-        onError: (errorMessage) => {
-          setMessages((previous) =>
-            previous.map((item) =>
-              item.id === assistantMessageId
-                ? {
-                    ...item,
-                    content:
-                      item.content ||
-                      `这次没有连上。${errorMessage || '请稍后重试。'}`,
-                    streaming: false,
-                    error: true
-                  }
-                : item
-            )
-          )
-          setBusy(false)
-          streamControllerRef.current = null
-          bumpScroll()
-        },
-        onAuthExpired: routeToLogin
-      }
+  const retryAssistant = async (assistantMessageId: string) => {
+    if (busy) {
+      return
+    }
+    const assistantIndex = messages.findIndex(
+      (message) => message.id === assistantMessageId
+    )
+    if (assistantIndex < 0) {
+      return
+    }
+    const userMessage = [...messages.slice(0, assistantIndex)]
+      .reverse()
+      .find((message) => message.role === 'user')
+    if (!userMessage) {
+      Taro.showToast({ title: '找不到上一轮问题', icon: 'none' })
+      return
+    }
+
+    const needsLocation = requiresCurrentLocation(userMessage.content)
+    const coordinates = needsLocation
+      ? await resolveCurrentLocation(userMessage.content)
+      : null
+    if (needsLocation && !coordinates) {
+      return
+    }
+
+    setFeedbackSent((previous) => {
+      const next = { ...previous }
+      delete next[assistantMessageId]
+      return next
+    })
+    setMessages((previous) =>
+      previous.map((message) =>
+        message.id === assistantMessageId
+          ? {
+              ...message,
+              content: '',
+              streaming: true,
+              stopped: false,
+              error: false,
+              errorDetail: undefined,
+              streamHint: '正在重新连接心屿。',
+              timestamp: new Date().toISOString()
+            }
+          : message
+      )
+    )
+    bumpScroll()
+    startAssistantReply(userMessage.content, assistantMessageId, coordinates)
+  }
+
+  const resumeAssistant = async (assistantMessageId: string) => {
+    if (busy) {
+      return
+    }
+    const assistantIndex = messages.findIndex(
+      (message) => message.id === assistantMessageId
+    )
+    if (assistantIndex < 0) {
+      return
+    }
+    const assistantMessage = messages[assistantIndex]
+    const partial = assistantMessage.content.trim()
+    if (!partial) {
+      await retryAssistant(assistantMessageId)
+      return
+    }
+    const userMessage = [...messages.slice(0, assistantIndex)]
+      .reverse()
+      .find((message) => message.role === 'user')
+    if (!userMessage) {
+      Taro.showToast({ title: '找不到这条回答对应的问题', icon: 'none' })
+      return
+    }
+    const needsLocation = requiresCurrentLocation(userMessage.content)
+    const coordinates = needsLocation
+      ? await resolveCurrentLocation(userMessage.content)
+      : null
+    if (needsLocation && !coordinates) {
+      return
+    }
+
+    setMessages((previous) =>
+      previous.map((message) =>
+        message.id === assistantMessageId
+          ? {
+              ...message,
+              streaming: true,
+              stopped: false,
+              error: false,
+              errorDetail: undefined,
+              streamHint: '正在从上次中断的位置继续。'
+            }
+          : message
+      )
+    )
+    bumpScroll()
+    startAssistantReply(
+      userMessage.content,
+      assistantMessageId,
+      coordinates,
+      partial
     )
   }
 
@@ -578,6 +984,20 @@ export default function ChatPage() {
                   !busy
                 }
                 feedbackSent={feedbackSent[message.id]}
+                canRetry={
+                  message.role === 'assistant' &&
+                  message.id === lastAssistantId &&
+                  !busy &&
+                  Boolean(message.error || message.stopped)
+                }
+                onRetry={() => void retryAssistant(message.id)}
+                canResume={
+                  message.role === 'assistant' &&
+                  message.id === lastAssistantId &&
+                  !busy &&
+                  Boolean(message.content.trim())
+                }
+                onResume={() => void resumeAssistant(message.id)}
                 onFeedback={(kind) =>
                   void submitMessageFeedback(message, kind)
                 }
@@ -586,7 +1006,7 @@ export default function ChatPage() {
             {suggestions.length > 0 && !busy && (
               <View className='chat-suggestions'>
                 <Text className='chat-suggestions__label'>
-                  如果愿意，也可以继续聊
+                  想继续的话，可以这样说
                 </Text>
                 <View className='chat-suggestions__list'>
                   {suggestions.slice(0, 4).map((suggestion) => (

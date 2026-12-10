@@ -14,11 +14,13 @@ interface ChatStreamInput {
   useLongTermMemory: boolean
   conversationMode: ConversationMode
   incognito?: boolean
+  resumePartial?: string
   latitude?: number
   longitude?: number
 }
 
 interface ChatStreamHandlers {
+  onStart?: () => void
   onToken: (content: string) => void
   onDone: (event: ChatDoneEvent) => void
   onError: (message: string) => void
@@ -79,6 +81,9 @@ export function sendChatStream(
     use_long_term_memory:
       !incognito && input.useLongTermMemory ? 'true' : 'false',
     excluded_memory_ids: '[]',
+    ...(input.resumePartial
+      ? { resume_partial: input.resumePartial }
+      : {}),
     ...(input.latitude !== undefined && input.longitude !== undefined
       ? {
           latitude: String(input.latitude),
@@ -108,7 +113,9 @@ export function sendChatStream(
         continue
       }
       const payload = event as ChatStreamEvent
-      if (payload.type === 'token' && payload.content) {
+      if (payload.type === 'start') {
+        handlers.onStart?.()
+      } else if (payload.type === 'token' && payload.content) {
         handlers.onToken(payload.content)
       } else if (payload.type === 'done') {
         terminal = true
@@ -127,7 +134,7 @@ export function sendChatStream(
     data: body,
     enableChunked: true,
     responseType: 'arraybuffer',
-    timeout: 60000,
+    timeout: 120000,
     header: {
       'Content-Type': `multipart/form-data; boundary=${boundary}`,
       Authorization: `Bearer ${token}`,
@@ -146,8 +153,20 @@ export function sendChatStream(
         reportError('当前账号启用了应用锁，请先在 Web 端解锁或关闭后使用。')
         return
       }
+      if (response.statusCode === 429) {
+        reportError('尝试得有点快，请稍等片刻再重新回答。')
+        return
+      }
+      if (response.statusCode === 408 || response.statusCode === 504) {
+        reportError('服务等待超时，回复没有完成。')
+        return
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        reportError(`聊天请求失败（${response.statusCode}）`)
+        reportError(
+          response.statusCode >= 500
+            ? '服务暂时繁忙，回复没有完成。'
+            : `聊天请求没有完成（${response.statusCode}）。`
+        )
         return
       }
 
@@ -167,7 +186,11 @@ export function sendChatStream(
         reportError('登录状态已失效，请重新登录。')
         return
       }
-      reportError('网络连接中断，请检查网络后重试。')
+      reportError(
+        message.toLowerCase().includes('timeout')
+          ? '等待回复超时，网络可能较慢。'
+          : '网络连接中断，回复没有完整送达。'
+      )
     }
   })
 

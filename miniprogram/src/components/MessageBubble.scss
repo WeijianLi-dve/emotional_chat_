@@ -11,8 +11,15 @@
     display: block;
   }
 
-  &__user-bubble {
+  &__user-block {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
     max-width: 82%;
+  }
+
+  &__user-bubble {
+    max-width: 100%;
     padding: 20rpx 24rpx;
     border-radius: 28rpx 28rpx 8rpx 28rpx;
     background: #2f655b;
@@ -104,11 +111,92 @@
     }
   }
 
+  &__stream-hint {
+    display: block;
+    margin-top: 10rpx;
+    color: #82968f;
+    font-size: 21rpx;
+    line-height: 1.55;
+  }
+
+  &__failure {
+    margin-top: 14rpx;
+    padding: 15rpx 16rpx;
+    border: 1rpx solid #edd8d0;
+    border-radius: 16rpx;
+    background: #fff6f2;
+  }
+
+  &__failure-title {
+    display: block;
+    color: #815a4e;
+    font-size: 23rpx;
+    font-weight: 600;
+  }
+
+  &__failure-copy {
+    display: block;
+    margin-top: 5rpx;
+    color: #967166;
+    font-size: 21rpx;
+    line-height: 1.6;
+  }
+
   &__stopped {
     display: block;
     margin-top: 12rpx;
     color: #84968f;
     font-size: 22rpx;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10rpx;
+    margin-top: 12rpx;
+  }
+
+  &__copy,
+  &__continue,
+  &__retry {
+    margin: 0;
+    padding: 0 16rpx;
+    border: 1rpx solid #dce8e3;
+    border-radius: 999rpx;
+    background: rgba(255, 255, 255, 0.48);
+    color: #627a73;
+    font-size: 21rpx;
+    line-height: 44rpx;
+
+    &::after {
+      border: 0;
+    }
+  }
+
+  &__copy--light {
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(246, 251, 248, 0.78);
+  }
+
+  &__retry {
+    border-color: #9fc2b7;
+    background: #e6f1ec;
+    color: #315f55;
+  }
+
+  &__continue {
+    border-color: #88b4a6;
+    background: #dcece6;
+    color: #28564c;
+    font-weight: 600;
+  }
+
+  &__user-tools {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8rpx;
   }
 
   &__feedback {

@@ -1,5 +1,9 @@
 import Taro from '@tarojs/taro'
-import type { AppPreferences, AuthUser } from '../types/api'
+import type {
+  AppPreferences,
+  AuthUser,
+  PendingReplyDraft
+} from '../types/api'
 
 const TOKEN_KEY = 'xinyu_access_token'
 const USER_KEY = 'xinyu_user'
@@ -7,6 +11,7 @@ const LOCK_TOKEN_KEY = 'xinyu_app_lock_token'
 const ACTIVE_SESSION_KEY = 'xinyu_active_session'
 const PREFERENCES_KEY = 'xinyu_preferences'
 const PENDING_PROMPT_KEY = 'xinyu_pending_chat_prompt'
+const PENDING_REPLIES_KEY = 'xinyu_pending_replies'
 
 const DEFAULT_PREFERENCES: AppPreferences = {
   useLongTermMemory: true,
@@ -40,6 +45,7 @@ export function clearAuth(): void {
   Taro.removeStorageSync(LOCK_TOKEN_KEY)
   Taro.removeStorageSync(ACTIVE_SESSION_KEY)
   Taro.removeStorageSync(PENDING_PROMPT_KEY)
+  Taro.removeStorageSync(PENDING_REPLIES_KEY)
 }
 
 export function getAppLockToken(): string {
@@ -89,4 +95,42 @@ export function consumePendingChatPrompt(): string {
   const value = String(Taro.getStorageSync(PENDING_PROMPT_KEY) || '')
   Taro.removeStorageSync(PENDING_PROMPT_KEY)
   return value
+}
+
+function readPendingReplies(): Record<string, PendingReplyDraft> {
+  const value = Taro.getStorageSync(PENDING_REPLIES_KEY)
+  return value && typeof value === 'object'
+    ? (value as Record<string, PendingReplyDraft>)
+    : {}
+}
+
+export function savePendingReplyDraft(draft: PendingReplyDraft): void {
+  if (!draft.sessionId) {
+    return
+  }
+  const pendingReplies = readPendingReplies()
+  pendingReplies[draft.sessionId] = draft
+  Taro.setStorageSync(PENDING_REPLIES_KEY, pendingReplies)
+}
+
+export function getPendingReplyDraft(
+  sessionId: string
+): PendingReplyDraft | null {
+  return readPendingReplies()[sessionId] || null
+}
+
+export function clearPendingReplyDraft(sessionId: string): void {
+  if (!sessionId) {
+    return
+  }
+  const pendingReplies = readPendingReplies()
+  if (!pendingReplies[sessionId]) {
+    return
+  }
+  delete pendingReplies[sessionId]
+  if (Object.keys(pendingReplies).length === 0) {
+    Taro.removeStorageSync(PENDING_REPLIES_KEY)
+  } else {
+    Taro.setStorageSync(PENDING_REPLIES_KEY, pendingReplies)
+  }
 }
