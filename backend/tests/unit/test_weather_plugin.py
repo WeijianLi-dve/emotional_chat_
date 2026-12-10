@@ -211,6 +211,19 @@ def test_qweather_uses_coordinates_without_exposing_them(monkeypatch):
     assert calls[1]["url"].endswith("/weather/v1/current/31.2304/121.4737")
 
 
+def test_qweather_formats_district_as_city():
+    assert (
+        WeatherPlugin._format_location_name(
+            {
+                "name": "武侯",
+                "city": "成都市",
+                "admin_area": "四川省",
+            }
+        )
+        == "成都市"
+    )
+
+
 def test_qweather_auth_error_is_sanitized(monkeypatch):
     monkeypatch.setenv("WEATHER_PROVIDER", "hefeng")
     monkeypatch.setenv("HEFENG_WEATHER_API_KEY", "bad-key")

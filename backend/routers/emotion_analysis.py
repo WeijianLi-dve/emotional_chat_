@@ -12,6 +12,7 @@ import logging
 
 from backend.services.advanced_sentiment_analyzer import get_analyzer
 from backend.services.emotion_trend_analyzer import EmotionTrendAnalyzer
+from backend.services.crisis_safety_service import CrisisSafetyService
 from backend.auth.access import require_user_scope
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ router = APIRouter(
 # 初始化服务
 sentiment_analyzer = get_analyzer(use_transformers=False)
 trend_analyzer = EmotionTrendAnalyzer()
+crisis_safety_service = CrisisSafetyService()
 
 # 情绪分析提供单条分析、快速分析、趋势、画像和报告。
 # 趋势/报告接口会在路由层校验 user_id，避免跨用户读取情绪历史。
@@ -50,6 +52,10 @@ class SentimentAnalysisResponse(BaseModel):
     keywords: list = Field([], description="关键词")
     suggestions: list = Field([], description="回复建议")
     method: str = Field(..., description="分析方法（transformers/keywords）")
+    crisis: Optional[Dict[str, Any]] = Field(
+        None,
+        description="高风险内容的安全评估与支持资源",
+    )
 
 
 class EmotionTrendResponse(BaseModel):
@@ -106,6 +112,13 @@ async def analyze_sentiment(payload: SentimentAnalysisRequest, request: Request)
             text=payload.text,
             user_id=user_id
         )
+        safety_assessment = crisis_safety_service.assess(payload.text)
+        if safety_assessment.requires_intervention:
+            result["suggestions"] = [
+                "此刻先把安全放在第一位。请联系当地急救、报警，"
+                "或让一位可信任的人来到你身边。"
+            ]
+            result["crisis"] = safety_assessment.public_dict()
         
         return SentimentAnalysisResponse(**result)
         

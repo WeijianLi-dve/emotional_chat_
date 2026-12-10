@@ -463,6 +463,7 @@ class WeatherPlugin(BasePlugin):
         return {
             "id": str(city.get("id", "")),
             "name": city.get("name") or location,
+            "city": city.get("adm2") or "",
             "admin_area": city.get("adm1") or "",
             "country": city.get("country") or "",
             "latitude": city.get("lat"),
@@ -588,6 +589,9 @@ class WeatherPlugin(BasePlugin):
 
     @staticmethod
     def _format_location_name(location_info: Dict[str, Any]) -> str:
+        city = (location_info.get("city") or "").strip()
+        if city:
+            return city
         name = location_info.get("name") or "该地"
         admin_area = location_info.get("admin_area") or ""
         if admin_area and name in admin_area:

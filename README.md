@@ -328,7 +328,7 @@ pip install -r requirements.txt
 
 `requirements.txt` 是依赖源定义，平台锁文件用于可复现安装。锁文件不要手工修改。
 
-### 4. 安装两个前端
+### 4. 安装前端
 
 ```bash
 cd frontend
@@ -336,10 +336,14 @@ npm ci
 
 cd ../manage_frontend
 npm ci
+
+cd ../miniprogram
+pnpm install --strict-peer-dependencies=false
 ```
 
 项目脚本会优先使用 Node 20。若本机 `node` 仍指向旧版本，请先切换 npm/nvm
-环境，或确认 `node_modules/.bin/vite` 可由 Node 20 执行。
+环境，或确认 `node_modules/.bin/vite` 可由 Node 20 执行。小程序脚本会将
+Node 24 切换到兼容的 Node 20/22。
 
 ## 配置
 
@@ -547,7 +551,8 @@ EMBEDDING_MODEL=text-embedding-v1
 
 ## 启动
 
-推荐使用三个终端，分别启动后端、用户端和管理端。
+推荐使用三个终端，分别启动后端、用户端和管理端。小程序使用微信开发者工具
+打开构建产物进行调试。
 
 ### 1. 启动后端
 
@@ -601,7 +606,18 @@ npm run dev
 http://localhost:3001
 ```
 
-### 4. 同时启动后端和用户端
+### 4. 启动微信小程序
+
+```bash
+cd miniprogram
+pnpm dev:weapp
+```
+
+在微信开发者工具中导入 `miniprogram/`，读取 `dist/` 产物。开发 API 地址、
+真机局域网调试、生产域名和微信合法域名配置详见
+[`miniprogram/README.md`](miniprogram/README.md)。
+
+### 5. 同时启动后端和用户端
 
 根目录的 `main.py` 会同时启动后端和用户端：
 
@@ -618,6 +634,7 @@ http://localhost:3001
 | --- | --- |
 | 用户前台 | <http://127.0.0.1:3000> |
 | 管理后台 | <http://localhost:3001> |
+| 微信小程序 | 微信开发者工具导入 `miniprogram/` |
 | 后端根接口 | <http://127.0.0.1:8000/> |
 | 健康检查 | <http://127.0.0.1:8000/health> |
 | Swagger UI | <http://127.0.0.1:8000/docs> |
@@ -754,9 +771,16 @@ npm run build
 
 cd ../manage_frontend
 npm run build
+
+cd ../miniprogram
+pnpm typecheck
+pnpm test:unit
+pnpm lint
+pnpm build:weapp
 ```
 
-当前验证结果：用户端类型检查和生产构建通过；管理端生产构建通过。
+当前验证结果：用户端类型检查和生产构建通过；管理端生产构建通过；小程序
+TypeScript 检查、ESLint、解析器测试和微信小程序构建通过。
 
 ### 健康检查
 
