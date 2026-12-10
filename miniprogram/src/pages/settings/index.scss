@@ -1,0 +1,277 @@
+.settings-page {
+  min-height: 100vh;
+  padding: 38rpx 30rpx calc(54rpx + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 96% 4%, rgba(196, 222, 213, 0.5), transparent 28%),
+    #eff5f2;
+  box-sizing: border-box;
+  animation: settings-enter 260ms ease-out both;
+}
+
+.settings-heading {
+  padding: 4rpx 8rpx 34rpx;
+
+  &__kicker {
+    display: block;
+    color: #758f87;
+    font-size: 22rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 10rpx;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 52rpx;
+    font-weight: 600;
+  }
+}
+
+.settings-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 18rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #ead2ca;
+  border-radius: 18rpx;
+  background: #fff8f5;
+  color: #79584f;
+  font-size: 23rpx;
+
+  &__close {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #956152;
+    font-size: 22rpx;
+  }
+}
+
+.settings-section {
+  margin-top: 24rpx;
+
+  &__label {
+    display: block;
+    margin: 0 8rpx 14rpx;
+    color: #526f67;
+    font-size: 23rpx;
+    font-weight: 600;
+  }
+}
+
+.settings-account {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 24rpx;
+  border: 1rpx solid #dae7e2;
+  border-radius: 26rpx;
+  background: rgba(255, 255, 255, 0.7);
+
+  &__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 76rpx;
+    height: 76rpx;
+    border-radius: 24rpx;
+    background: #2f655b;
+    color: #f6fbf8;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 34rpx;
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name {
+    display: block;
+    overflow: hidden;
+    color: #31544c;
+    font-size: 28rpx;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__status {
+    display: block;
+    margin-top: 6rpx;
+    color: #899b95;
+    font-size: 21rpx;
+  }
+
+  &__dot {
+    flex: none;
+    width: 12rpx;
+    height: 12rpx;
+    border-radius: 50%;
+    background: #69a18f;
+  }
+}
+
+.settings-list {
+  overflow: hidden;
+  border: 1rpx solid #dae7e2;
+  border-radius: 26rpx;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  width: 100%;
+  margin: 0;
+  padding: 24rpx;
+  border-bottom: 1rpx solid #e3ece8;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  box-sizing: border-box;
+  transition: background-color 150ms ease;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &--static {
+    display: flex;
+    min-width: 0;
+  }
+
+  &--pressed {
+    background: #eef5f2;
+  }
+
+  &__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 56rpx;
+    height: 56rpx;
+    border-radius: 18rpx;
+    background: #e7f0ec;
+    color: #4f796e;
+
+    &--shield view {
+      width: 23rpx;
+      height: 27rpx;
+      border: 3rpx solid #4f796e;
+      border-radius: 5rpx 5rpx 11rpx 11rpx;
+      box-sizing: border-box;
+    }
+
+    &--info {
+      font-family: Georgia, serif;
+      font-size: 28rpx;
+      font-weight: 600;
+    }
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    display: block;
+    color: #34564e;
+    font-size: 27rpx;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 6rpx;
+    color: #899b95;
+    font-size: 21rpx;
+    line-height: 1.5;
+  }
+
+  &__arrow {
+    flex: none;
+    color: #94a69f;
+    font-size: 34rpx;
+  }
+
+  &__value {
+    flex: none;
+    max-width: 110rpx;
+    margin-left: 12rpx;
+    color: #899b95;
+    font-size: 21rpx;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.settings-signout-card {
+  padding: 24rpx;
+  border: 1rpx solid #e3d9d4;
+  border-radius: 26rpx;
+  background: rgba(255, 255, 255, 0.54);
+
+  &__copy {
+    display: block;
+    color: #85928e;
+    font-size: 21rpx;
+    line-height: 1.65;
+  }
+}
+
+.settings-signout {
+  width: 100%;
+  margin: 20rpx 0 0;
+  padding: 0;
+  border-radius: 18rpx;
+  background: #f5ece8;
+  color: #955f53;
+  font-size: 24rpx;
+  line-height: 72rpx;
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease;
+
+  &--pressed {
+    background: #efdfd9;
+    transform: scale(0.99);
+  }
+}
+
+.settings-footnote {
+  display: block;
+  margin-top: 32rpx;
+  color: #98a8a3;
+  font-size: 20rpx;
+  line-height: 1.6;
+  text-align: center;
+}
+
+@keyframes settings-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-page {
+    animation: none;
+  }
+
+  .settings-row,
+  .settings-signout {
+    transition: none;
+  }
+}

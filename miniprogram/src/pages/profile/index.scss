@@ -1,0 +1,435 @@
+.profile-page {
+  min-height: 100vh;
+  padding: 30rpx 30rpx calc(48rpx + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 96% 7%, rgba(191, 219, 209, 0.5), transparent 30%),
+    #eff5f2;
+  box-sizing: border-box;
+}
+
+.profile-hero {
+  position: relative;
+  padding: 34rpx 32rpx 30rpx;
+  overflow: hidden;
+  border: 1rpx solid rgba(209, 228, 221, 0.9);
+  border-radius: 34rpx;
+  background:
+    linear-gradient(145deg, rgba(251, 253, 251, 0.95), rgba(231, 242, 237, 0.88));
+  box-shadow: 0 18rpx 52rpx rgba(39, 79, 69, 0.08);
+  animation: profile-enter 320ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
+
+  &__orbit {
+    position: absolute;
+    border: 1rpx solid rgba(62, 111, 99, 0.12);
+    border-radius: 50%;
+
+    &--large {
+      top: -130rpx;
+      right: -100rpx;
+      width: 360rpx;
+      height: 360rpx;
+    }
+
+    &--small {
+      top: -34rpx;
+      right: -8rpx;
+      width: 170rpx;
+      height: 170rpx;
+    }
+  }
+
+  &__quote {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 560rpx;
+    margin-top: 34rpx;
+  }
+
+  &__quote-primary {
+    display: block;
+    color: #526f67;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 31rpx;
+    font-weight: 500;
+    line-height: 1.55;
+    letter-spacing: 1rpx;
+  }
+
+  &__quote-secondary {
+    display: block;
+    margin-top: 7rpx;
+    color: #739087;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 25rpx;
+    line-height: 1.7;
+  }
+
+  &__line {
+    position: relative;
+    height: 26rpx;
+    margin-top: 22rpx;
+    overflow: hidden;
+
+    view {
+      position: absolute;
+      right: 4%;
+      left: 24%;
+      height: 36rpx;
+      border-top: 1rpx solid rgba(58, 105, 94, 0.2);
+      border-radius: 50%;
+
+      &:last-child {
+        top: 8rpx;
+        left: 42%;
+        opacity: 0.62;
+      }
+    }
+  }
+}
+
+.profile-identity {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+
+  &__main {
+    min-width: 0;
+  }
+
+  &__status {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+    color: #779088;
+    font-size: 21rpx;
+  }
+
+  &__dot {
+    width: 10rpx;
+    height: 10rpx;
+    border-radius: 50%;
+    background: #d8ae6d;
+  }
+
+  &__name {
+    display: block;
+    max-width: 480rpx;
+    margin-top: 8rpx;
+    overflow: hidden;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 44rpx;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.profile-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 28rpx;
+  background: #2f655b;
+  color: #f6fbf8;
+  font-family: 'Songti SC', 'STSong', serif;
+  font-size: 42rpx;
+  box-shadow: 0 12rpx 26rpx rgba(38, 83, 73, 0.2);
+}
+
+.profile-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #ead2ca;
+  border-radius: 18rpx;
+  background: #fff8f5;
+  color: #79584f;
+  font-size: 23rpx;
+  line-height: 1.5;
+
+  &__close {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #956152;
+    font-size: 22rpx;
+  }
+}
+
+.profile-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 38rpx 4rpx 18rpx;
+
+  &__title {
+    color: #284b44;
+    font-size: 29rpx;
+    font-weight: 600;
+  }
+
+  &__hint {
+    color: #8b9e98;
+    font-size: 21rpx;
+  }
+}
+
+.profile-quick {
+  display: flex;
+  gap: 16rpx;
+
+  &__card {
+    position: relative;
+    min-height: 260rpx;
+    margin: 0;
+    padding: 24rpx;
+    overflow: hidden;
+    border-radius: 28rpx;
+    text-align: left;
+    transition:
+      transform 150ms ease,
+      box-shadow 150ms ease,
+      background-color 150ms ease;
+
+    &--preference {
+      flex: 1.08;
+      background:
+        radial-gradient(circle at 100% 0, rgba(157, 199, 184, 0.28), transparent 44%),
+        #2f655b;
+      color: #f6fbf8;
+      box-shadow: 0 15rpx 36rpx rgba(41, 87, 77, 0.17);
+    }
+
+    &--memory {
+      flex: 0.92;
+      border: 1rpx solid #d7e6e0;
+      background: rgba(251, 253, 252, 0.92);
+      color: #294a43;
+      box-shadow: 0 12rpx 30rpx rgba(48, 83, 75, 0.055);
+    }
+
+    &--pressed {
+      transform: translateY(2rpx) scale(0.982);
+      box-shadow: none;
+    }
+  }
+
+  &__eyebrow {
+    display: block;
+    margin-top: 28rpx;
+    color: inherit;
+    font-size: 22rpx;
+    opacity: 0.72;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 8rpx;
+    color: inherit;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 34rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: inherit;
+    font-size: 21rpx;
+    line-height: 1.55;
+    opacity: 0.66;
+  }
+
+  &__arrow {
+    position: absolute;
+    right: 22rpx;
+    bottom: 18rpx;
+    color: inherit;
+    font-size: 36rpx;
+    opacity: 0.58;
+  }
+}
+
+.profile-glyph {
+  position: relative;
+  width: 50rpx;
+  height: 50rpx;
+
+  &--sliders {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7rpx;
+
+    view {
+      position: relative;
+      height: 2rpx;
+      background: rgba(248, 252, 250, 0.72);
+
+      view {
+        position: absolute;
+        top: -4rpx;
+        left: 20%;
+        width: 10rpx;
+        height: 10rpx;
+        border-radius: 50%;
+        background: #f5faf8;
+      }
+
+      &:nth-child(2) view {
+        left: 62%;
+      }
+
+      &:nth-child(3) view {
+        left: 38%;
+      }
+    }
+  }
+
+  &--ripple {
+    view {
+      position: absolute;
+      inset: 5rpx;
+      border: 2rpx solid #7ca79b;
+      border-radius: 50%;
+
+      &:nth-child(2) {
+        inset: 13rpx;
+        opacity: 0.7;
+      }
+
+      &:nth-child(3) {
+        inset: 21rpx;
+        border: 0;
+        background: #3b776a;
+      }
+    }
+  }
+}
+
+.profile-panel {
+  margin-top: 22rpx;
+  padding: 0 24rpx;
+  border: 1rpx solid #dae7e2;
+  border-radius: 26rpx;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.profile-menu {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  width: 100%;
+  margin: 0;
+  padding: 24rpx 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  transition: background-color 150ms ease;
+
+  &--pressed {
+    background: #edf5f1;
+  }
+
+  &__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 58rpx;
+    height: 58rpx;
+    border-radius: 18rpx;
+    background: #e7f0ec;
+
+    &--shield view {
+      width: 24rpx;
+      height: 28rpx;
+      border: 3rpx solid #4f796e;
+      border-radius: 5rpx 5rpx 12rpx 12rpx;
+      box-sizing: border-box;
+    }
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    display: block;
+    color: #34564e;
+    font-size: 27rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 6rpx;
+    color: #899b95;
+    font-size: 21rpx;
+  }
+
+  &__arrow {
+    color: #94a69f;
+    font-size: 34rpx;
+  }
+}
+
+.profile-signature {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin: 36rpx 4rpx 0;
+  color: #7e938c;
+  font-size: 21rpx;
+
+  &__mark {
+    width: 24rpx;
+    height: 8rpx;
+    border-radius: 50%;
+    background: #d8ae6d;
+    transform: rotate(-8deg);
+  }
+}
+
+.profile-footnote {
+  display: block;
+  margin-top: 14rpx;
+  color: #a0aea9;
+  font-size: 19rpx;
+  line-height: 1.5;
+}
+
+@keyframes profile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10rpx);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-hero {
+    animation: none;
+  }
+
+  .profile-quick__card,
+  .profile-menu {
+    transition: none;
+  }
+}

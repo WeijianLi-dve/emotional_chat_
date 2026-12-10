@@ -1,0 +1,64 @@
+{
+  "name": "miniprogram",
+  "version": "0.3.0",
+  "private": true,
+  "description": "心屿微信小程序",
+  "templateInfo": {
+    "name": "default",
+    "typescript": true,
+    "css": "Sass",
+    "framework": "React"
+  },
+  "scripts": {
+    "dev:weapp": "./scripts/node20.sh ./node_modules/.bin/taro build --type weapp --watch",
+    "build:weapp": "./scripts/node20.sh ./node_modules/.bin/taro build --type weapp",
+    "typecheck": "./scripts/node20.sh ./node_modules/.bin/tsc --noEmit",
+    "test:unit": "./scripts/node20.sh ./node_modules/.bin/tsc tests/parsers.test.ts --target es2020 --module commonjs --moduleResolution node --outDir .temp/unit --skipLibCheck --types node --esModuleInterop && ./scripts/node20.sh node .temp/unit/tests/parsers.test.js",
+    "lint": "./scripts/node20.sh ./node_modules/.bin/eslint src tests --ext .ts,.tsx"
+  },
+  "engines": {
+    "node": ">=20 <23"
+  },
+  "browserslist": [
+    "defaults and fully supports es6-module",
+    "maintained node versions"
+  ],
+  "author": "",
+  "dependencies": {
+    "@babel/runtime": "^7.24.4",
+    "@tarojs/components": "4.3.3",
+    "@tarojs/helper": "4.3.3",
+    "@tarojs/plugin-platform-weapp": "4.3.3",
+    "@tarojs/runtime": "4.3.3",
+    "@tarojs/shared": "4.3.3",
+    "@tarojs/taro": "4.3.3",
+    "@tarojs/plugin-framework-react": "4.3.3",
+    "@tarojs/react": "4.3.3",
+    "react-dom": "^18.0.0",
+    "react": "^18.0.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.24.4",
+    "@tarojs/cli": "4.3.3",
+    "@babel/plugin-transform-class-properties": "7.25.9",
+    "@types/webpack-env": "^1.13.6",
+    "@types/react": "^18.0.0",
+    "webpack": "5.91.0",
+    "@tarojs/taro-loader": "4.3.3",
+    "@tarojs/webpack5-runner": "4.3.3",
+    "sass": "^1.75.0",
+    "babel-preset-taro": "4.3.3",
+    "eslint-config-taro": "4.3.3",
+    "eslint": "^8.57.0",
+    "@pmmmwh/react-refresh-webpack-plugin": "^0.5.5",
+    "react-refresh": "^0.14.0",
+    "@babel/preset-react": "^7.24.1",
+    "eslint-plugin-react": "^7.34.1",
+    "eslint-plugin-react-hooks": "^4.4.0",
+    "typescript": "^5.4.5",
+    "tsconfig-paths-webpack-plugin": "^4.1.0",
+    "postcss": "^8.5.6",
+    "@types/node": "^18",
+    "@types/minimatch": "^5"
+  }
+}

@@ -1,0 +1,178 @@
+# 心屿微信小程序
+
+这是心屿的 Taro + React + TypeScript 微信小程序首版。工程不依赖
+HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
+
+## 当前范围
+
+首版只覆盖移动端最核心的聊天闭环：
+
+- 心屿账号登录与注册
+- 文本聊天和 `/chat/stream` 流式回复
+- “我这里/当前位置”天气查询会在发送前获取微信定位并传给后端
+- 停止生成、错误状态和多段 Markdown 的安全子集渲染
+- 聊天、情绪、我的三栏导航和定制图标
+- 情绪趋势、情绪分布、即时文字情绪分析和一分钟呼吸
+- 每日情绪签到：感受、强度与一句话可写入成长记录，并回看最近记录
+- 即时情绪分析复用服务端危机识别，高风险内容优先展示求助资源
+- 情绪一句话可直接带入聊天继续讨论
+- 继续最近对话和查看成长计划入口
+- 会话记录通过聊天页右上角进入，支持服务端关键词搜索、切换、新建和删除
+- 无痕对话不写入会话、长期记忆或知识库，危机安全识别仍然生效
+- 回答后的轻量反馈
+- 危机支持面板和紧急资源拨号
+- 独立对话偏好页：陪伴方式、长期记忆开关
+- 独立记忆空间页：最近记忆查看和清除长期记忆
+- 独立设置页：账号、隐私说明、版本和退出登录
+
+附件、Agent、Skills、Hermes、RAG 管理、情绪报告仪表盘和自动评估不进入
+本首版。它们仍保留在 Web/后端能力中。
+
+## 技术结构
+
+```text
+miniprogram/
+  src/pages/chat       聊天主流程
+  src/pages/sessions   会话记录二级页面
+  src/pages/emotion    情绪趋势、即时分析和呼吸练习
+  src/pages/profile    个人空间入口
+  src/pages/preferences 对话偏好
+  src/pages/memory     长期记忆管理
+  src/pages/settings   账号、隐私和版本
+  src/pages/login      现有心屿账号登录
+  src/assets/tabbar    三组选中/未选中图标
+  src/services         API、身份存储和微信流式传输
+  src/components       消息、安全面板和隐私面板
+  src/utils            SSE、增量 UTF-8 和安全 Markdown
+```
+
+流式回复使用微信 `wx.request` 的 `enableChunked` 与
+`RequestTask.onChunkReceived`，不依赖浏览器 Fetch 或标准 `FormData`。
+SSE 解析支持 JSON 和 UTF-8 被拆到多个网络 chunk 的情况。
+
+## 环境要求
+
+- Node.js 20 或 22
+- 与 Node 版本兼容的 pnpm：Node 20 可配合 pnpm 10，Node 22 可配合 pnpm 11
+- 微信开发者工具
+- 一个可访问当前 FastAPI 后端的 HTTPS 域名，正式发布时必须配置微信
+  request 合法域名
+
+Node 24 会导致 Taro 4.3.3 使用的部分旧 SWC 绑定失败。项目脚本
+`scripts/node20.sh` 会优先切换到本机 Node 20/22。
+
+## 安装
+
+```bash
+cd miniprogram
+pnpm install --strict-peer-dependencies=false
+```
+
+Taro 当前依赖树存在上游 peer 元数据问题，需要关闭严格 peer 检查。
+
+## 配置 API
+
+开发环境编辑 `.env.development`：
+
+```dotenv
+# 真机通过电脑局域网 IP 访问
+TARO_APP_API_URL="http://192.168.1.20:8000"
+
+# 开发者工具模拟器通过本机回环地址访问
+TARO_APP_DEVTOOLS_API_URL="http://127.0.0.1:8000"
+```
+
+手机不能使用 `127.0.0.1`，该地址在手机上指向手机自身。真机预览时，手机与
+电脑必须处于可互通的网络，后端必须监听 `HOST=0.0.0.0`。修改地址或切换到
+另一个 Wi-Fi 后，需要重新构建、编译并生成新的预览二维码。微信开发者工具
+中还需关闭“不校验合法域名”以便本地联调。
+
+生产环境编辑 `.env.production`，换成真实 HTTPS 后端：
+
+```dotenv
+TARO_APP_API_URL="https://api.your-domain.example"
+TARO_APP_ID="你的微信小程序 AppID"
+```
+
+不要提交真实域名凭据、模型密钥或用户数据。`project.config.json` 中默认
+`appid` 固定为 `wx8ba795154c9fb51d`，三个环境文件也会生成相同 AppID，
+无需在微信开发者工具中重复设置。
+
+## 开发与构建
+
+```bash
+# 监听构建
+pnpm dev:weapp
+
+# 生产构建
+pnpm build:weapp
+
+# TypeScript 检查
+pnpm typecheck
+
+# SSE、UTF-8 与 Markdown 安全子集测试
+pnpm test:unit
+
+# ESLint
+pnpm lint
+```
+
+构建输出在 `dist/`。在微信开发者工具中导入 `miniprogram/`，项目配置已经
+将 `miniprogramRoot` 指向 `dist/`。
+
+`dist/`、`node_modules/`、`.temp/` 都是生成物，不提交到仓库。
+
+### Taro 运行时兼容
+
+Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
+`requestAnimationFrame`/`cancelAnimationFrame` 再次 Provide 到自身，
+可能形成循环依赖并在基础库初始化时白屏，报
+`Cannot access 'c' before initialization`。
+
+`config/index.ts` 已关闭 Webpack prebundle、启用输出目录清理，并从
+`providerPlugin` 中移除这两个自引用项。升级 Taro 后应先重新验证小程序
+启动日志，再决定是否可以删除该兼容配置。
+
+## 后端契约
+
+小程序直接复用当前 `backend.app:app` 的以下接口：
+
+- `POST /auth/login`
+- `POST /auth/register`
+- `GET /auth/me`
+- `POST /auth/logout`
+- `POST /chat/stream`
+- `GET /chat/users/{user_id}/sessions`
+- `GET /chat/users/{user_id}/sessions/search`
+- `GET /chat/sessions/{session_id}/history`
+- `DELETE /chat/sessions/{session_id}`
+- `POST /feedback/`
+- `GET /memory/users/{user_id}/memories`
+- `DELETE /memory/users/{user_id}/memories`
+- `POST /growth/journal`
+- `GET /growth/journal`
+
+所有用户数据和会话操作仍由后端 JWT 与归属校验保护。
+
+## 已知边界
+
+- 当前使用现有心屿账号密码登录，尚未接入 `wx.login` 和微信 `openid`。
+  微信静默登录需要后端新增 code 换取身份和签发应用 token 的接口。
+- 应用锁启用后，小程序会拒绝继续读取数据并提示先在 Web 端解锁或关闭。
+  首版尚未实现应用锁 PIN 输入。
+- 访问令牌过期后当前要求重新登录；首版没有把 Web 的 HttpOnly Refresh
+  Cookie 流程移植到小程序。
+- 流式请求依赖较新的微信基础库。若真机不支持 chunk 回调，会显示明确错误，
+  不会静默伪装成流式回复。
+- 微信开发者工具默认使用模拟定位；真机首次查询本地天气时会请求位置授权。
+  拒绝定位后，应直接在消息中写明城市，例如“成都今天天气”。
+- 首版不提供附件、语音、深度思考、Agent 和 Skills 入口。
+
+## 发布前检查
+
+1. 替换生产 API 地址和小程序 AppID。
+2. 在微信公众平台配置 HTTPS request 合法域名。
+3. iOS 与 Android 微信真机验证流式回复、取消、弱网和长会话滚动。
+4. 验证用户 A 无法读取或删除用户 B 的会话和长期记忆。
+5. 验证危机消息仍进入后端安全兜底，并显示支持面板。
+6. 完成小程序隐私协议、用户数据说明和审核材料。

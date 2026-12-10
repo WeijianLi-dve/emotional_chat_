@@ -1,0 +1,250 @@
+.memory-page {
+  min-height: 100vh;
+  padding: 38rpx 30rpx calc(54rpx + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 8% 5%, rgba(194, 220, 211, 0.48), transparent 30%),
+    #eff5f2;
+  box-sizing: border-box;
+  animation: memory-enter 260ms ease-out both;
+}
+
+.memory-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 24rpx;
+  padding: 6rpx 8rpx 34rpx;
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__kicker {
+    display: block;
+    color: #758f87;
+    font-size: 22rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 10rpx;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 52rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: #687f78;
+    font-size: 24rpx;
+    line-height: 1.7;
+  }
+
+  &__ripple {
+    position: relative;
+    flex: none;
+    width: 72rpx;
+    height: 72rpx;
+    margin-top: 8rpx;
+
+    view {
+      position: absolute;
+      inset: 0;
+      border: 2rpx solid #7ba79a;
+      border-radius: 50%;
+
+      &:nth-child(2) {
+        inset: 12rpx;
+        opacity: 0.68;
+      }
+
+      &:nth-child(3) {
+        inset: 26rpx;
+        border: 0;
+        background: #d4a75f;
+      }
+    }
+  }
+}
+
+.memory-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+  padding: 26rpx 24rpx;
+  border: 1rpx solid #d8e6e0;
+  border-radius: 26rpx;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12rpx 30rpx rgba(45, 81, 72, 0.055);
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    display: block;
+    color: #31544c;
+    font-size: 27rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 7rpx;
+    color: #7b9089;
+    font-size: 22rpx;
+    line-height: 1.58;
+  }
+}
+
+.memory-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #ead2ca;
+  border-radius: 18rpx;
+  background: #fff8f5;
+  color: #79584f;
+  font-size: 23rpx;
+
+  &__retry {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #956152;
+    font-size: 22rpx;
+  }
+}
+
+.memory-list-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: 38rpx 4rpx 20rpx;
+
+  &__title {
+    display: block;
+    color: #284b44;
+    font-size: 29rpx;
+    font-weight: 600;
+  }
+
+  &__count {
+    display: block;
+    margin-top: 6rpx;
+    color: #8b9e98;
+    font-size: 20rpx;
+  }
+
+  &__clear {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #9b675a;
+    font-size: 22rpx;
+  }
+}
+
+.memory-records {
+  padding: 4rpx 2rpx;
+}
+
+.memory-record {
+  display: flex;
+  gap: 20rpx;
+
+  &__rail {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    flex: none;
+    width: 18rpx;
+    padding-top: 14rpx;
+  }
+
+  &__dot {
+    width: 12rpx;
+    height: 12rpx;
+    border: 3rpx solid #7ca79a;
+    border-radius: 50%;
+    background: #eff5f2;
+    box-sizing: border-box;
+  }
+
+  &__line {
+    flex: 1;
+    width: 1rpx;
+    min-height: 64rpx;
+    margin-top: 8rpx;
+    background: #d6e4de;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+    padding: 0 0 30rpx;
+  }
+
+  &__type {
+    display: inline-block;
+    padding: 3rpx 12rpx;
+    border-radius: 999rpx;
+    background: #e4efea;
+    color: #68837b;
+    font-size: 19rpx;
+  }
+
+  &__content {
+    display: block;
+    margin-top: 10rpx;
+    color: #4d6860;
+    font-size: 25rpx;
+    line-height: 1.72;
+  }
+}
+
+.memory-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 360rpx;
+  color: #7c9089;
+  font-size: 24rpx;
+  text-align: center;
+
+  &__title {
+    color: #48655d;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 34rpx;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 10rpx;
+  }
+}
+
+@keyframes memory-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-page {
+    animation: none;
+  }
+}

@@ -1,0 +1,46 @@
+.tide-mark {
+  position: relative;
+  width: 112rpx;
+  height: 64rpx;
+  overflow: hidden;
+
+  &--compact {
+    width: 64rpx;
+    height: 36rpx;
+    transform: scale(0.8);
+    transform-origin: left center;
+  }
+
+  &__sun {
+    position: absolute;
+    top: 5rpx;
+    right: 20rpx;
+    width: 24rpx;
+    height: 24rpx;
+    border-radius: 50%;
+    background: #e4b168;
+    opacity: 0.9;
+  }
+
+  &__wave {
+    position: absolute;
+    left: -16rpx;
+    width: 150rpx;
+    height: 52rpx;
+    border: 3rpx solid #6b9e91;
+    border-radius: 50%;
+    transform: rotate(-5deg);
+
+    &--back {
+      top: 32rpx;
+      opacity: 0.35;
+    }
+
+    &--front {
+      top: 42rpx;
+      left: -4rpx;
+      width: 126rpx;
+      border-color: #347264;
+    }
+  }
+}

@@ -1,0 +1,724 @@
+.emotion-page {
+  min-height: 100vh;
+  padding: 34rpx 30rpx calc(50rpx + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 92% 5%, rgba(196, 222, 213, 0.54), transparent 30%),
+    #eff5f2;
+  box-sizing: border-box;
+  animation: emotion-enter 260ms ease-out both;
+}
+
+.emotion-heading {
+  padding: 4rpx 8rpx 30rpx;
+
+  &__kicker {
+    display: block;
+    color: #758f87;
+    font-size: 22rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 10rpx;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 54rpx;
+    font-weight: 600;
+    letter-spacing: 2rpx;
+  }
+
+  &__copy {
+    display: block;
+    max-width: 620rpx;
+    margin-top: 12rpx;
+    color: #687f78;
+    font-size: 25rpx;
+    line-height: 1.7;
+  }
+}
+
+.emotion-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 16rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #ead2ca;
+  border-radius: 18rpx;
+  background: #fff8f5;
+  color: #79584f;
+  font-size: 23rpx;
+
+  &__action {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #956152;
+    font-size: 22rpx;
+  }
+}
+
+.emotion-care-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
+  margin-top: 18rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #e7d4c8;
+  border-radius: 20rpx;
+  background: #fff8f3;
+  color: #795b50;
+  font-size: 22rpx;
+  line-height: 1.6;
+
+  &__action {
+    flex: none;
+    margin: 0;
+    padding: 0 16rpx;
+    border-radius: 999rpx;
+    background: #f2e4dc;
+    color: #8b5c4e;
+    font-size: 21rpx;
+    line-height: 46rpx;
+  }
+}
+
+.emotion-hero {
+  position: relative;
+  padding: 28rpx;
+  overflow: hidden;
+  border-radius: 32rpx;
+  background:
+    radial-gradient(circle at 100% 0, rgba(177, 216, 201, 0.3), transparent 42%),
+    linear-gradient(145deg, #2f655b, #244f47);
+  color: #f6fbf8;
+  box-shadow: 0 18rpx 50rpx rgba(35, 80, 70, 0.18);
+
+  &__orbit {
+    position: absolute;
+    top: -120rpx;
+    right: -80rpx;
+    width: 320rpx;
+    height: 320rpx;
+    border: 1rpx solid rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+  }
+
+  &__top {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18rpx;
+  }
+
+  &__label {
+    color: rgba(246, 251, 248, 0.72);
+    font-size: 22rpx;
+  }
+
+  &__trend {
+    max-width: 330rpx;
+    padding: 7rpx 14rpx;
+    border-radius: 999rpx;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(246, 251, 248, 0.82);
+    font-size: 19rpx;
+  }
+
+  &__emotion {
+    position: relative;
+    display: block;
+    margin-top: 34rpx;
+    color: #fffdf8;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 62rpx;
+    font-weight: 600;
+  }
+
+  &__capture {
+    position: relative;
+    display: block;
+    margin-top: 10rpx;
+    color: rgba(246, 251, 248, 0.72);
+    font-size: 23rpx;
+    line-height: 1.6;
+  }
+
+  &__meter {
+    position: relative;
+    height: 7rpx;
+    margin-top: 24rpx;
+    overflow: hidden;
+    border-radius: 999rpx;
+    background: rgba(255, 255, 255, 0.16);
+
+    view {
+      height: 100%;
+      border-radius: inherit;
+      background: #e4bd7b;
+      transition: width 360ms ease;
+    }
+  }
+
+  &__footer {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 16rpx;
+    color: rgba(246, 251, 248, 0.58);
+    font-size: 19rpx;
+  }
+}
+
+.emotion-panel {
+  margin-top: 22rpx;
+  padding: 26rpx;
+  border: 1rpx solid #dce8e3;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12rpx 32rpx rgba(44, 79, 71, 0.05);
+
+  &__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16rpx;
+  }
+
+  &__title {
+    display: block;
+    color: #294a43;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 32rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 8rpx;
+    color: #7b9089;
+    font-size: 22rpx;
+    line-height: 1.6;
+  }
+
+  &__sample {
+    flex: none;
+    color: #8aa098;
+    font-size: 20rpx;
+  }
+
+  &__empty {
+    display: block;
+    margin-top: 22rpx;
+    color: #8b9e98;
+    font-size: 23rpx;
+    line-height: 1.6;
+  }
+
+  &--capture {
+    margin-top: 22rpx;
+  }
+}
+
+.emotion-distribution {
+  margin-top: 22rpx;
+}
+
+.emotion-bar {
+  & + & {
+    margin-top: 16rpx;
+  }
+
+  &__label-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 7rpx;
+    color: #5f7770;
+    font-size: 22rpx;
+
+    text:last-child {
+      color: #94a59f;
+    }
+  }
+
+  &__track {
+    height: 10rpx;
+    overflow: hidden;
+    border-radius: 999rpx;
+    background: #e8efec;
+  }
+
+  &__fill {
+    height: 100%;
+    border-radius: inherit;
+    background: #6f9d90;
+    transition: width 320ms ease;
+
+    &--happy,
+    &--grateful,
+    &--excited {
+      background: #d0a55f;
+    }
+
+    &--sad,
+    &--lonely {
+      background: #7797b2;
+    }
+
+    &--anxious,
+    &--frustrated,
+    &--angry {
+      background: #b9806f;
+    }
+  }
+}
+
+.emotion-capture {
+  &__hint {
+    display: block;
+    margin-top: 18rpx;
+    color: #82958f;
+    font-size: 21rpx;
+  }
+
+  &__input {
+    width: 100%;
+    min-height: 120rpx;
+    margin-top: 20rpx;
+    padding: 18rpx;
+    border: 1rpx solid #d9e6e1;
+    border-radius: 20rpx;
+    background: rgba(247, 251, 249, 0.88);
+    color: #31544c;
+    font-size: 25rpx;
+    line-height: 1.65;
+    box-sizing: border-box;
+  }
+
+  &__placeholder {
+    color: #a1b0ab;
+  }
+
+  &__prompts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10rpx;
+    margin-top: 14rpx;
+  }
+
+  &__prompt {
+    margin: 0;
+    padding: 0 16rpx;
+    border: 1rpx solid #d9e6e1;
+    border-radius: 999rpx;
+    background: transparent;
+    color: #6e857e;
+    font-size: 20rpx;
+    line-height: 46rpx;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 12rpx;
+    margin-top: 20rpx;
+  }
+
+  &__save {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    border-radius: 18rpx;
+    background: #2f655b;
+    color: #f7fbf9;
+    font-size: 24rpx;
+    line-height: 72rpx;
+
+    &--disabled {
+      background: #dce8e3;
+      color: #8da19a;
+    }
+  }
+
+  &__submit {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    border: 1rpx solid #cddfd8;
+    border-radius: 18rpx;
+    background: #edf5f1;
+    color: #315f55;
+    font-size: 23rpx;
+    line-height: 72rpx;
+
+    &--disabled {
+      border-color: #e0e9e5;
+      background: #f2f6f4;
+      color: #a1b0ab;
+    }
+  }
+}
+
+.emotion-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 20rpx;
+}
+
+.emotion-mood {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 calc(25% - 8rpx);
+  gap: 7rpx;
+  min-width: 0;
+  margin: 0;
+  padding: 0 6rpx;
+  border: 1rpx solid #dce8e3;
+  border-radius: 16rpx;
+  background: rgba(247, 251, 249, 0.7);
+  color: #667e77;
+  font-size: 21rpx;
+  line-height: 58rpx;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms ease;
+
+  &__mark {
+    color: #92a59e;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 23rpx;
+  }
+
+  &--selected {
+    border-color: #7ba497;
+    background: #dfeee8;
+    color: #264f46;
+
+    .emotion-mood__mark {
+      color: #b78848;
+    }
+  }
+
+  &--pressed {
+    transform: scale(0.98);
+  }
+}
+
+.emotion-intensity {
+  margin-top: 14rpx;
+  padding: 14rpx 4rpx 0;
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #6f857e;
+    font-size: 21rpx;
+
+    text:last-child {
+      color: #3f665d;
+      font-size: 22rpx;
+      font-weight: 600;
+    }
+  }
+
+  slider {
+    margin: 8rpx 0 0;
+  }
+}
+
+.emotion-analysis {
+  margin-top: 22rpx;
+  padding: 24rpx;
+  border: 1rpx solid #d5e4de;
+  border-radius: 28rpx;
+  background: #f8fbf9;
+  animation: emotion-result-enter 240ms ease-out both;
+
+  &__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18rpx;
+  }
+
+  &__label {
+    display: block;
+    color: #82958f;
+    font-size: 20rpx;
+  }
+
+  &__emotion {
+    display: block;
+    margin-top: 6rpx;
+    color: #294f47;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 38rpx;
+    font-weight: 600;
+  }
+
+  &__intensity {
+    padding: 7rpx 14rpx;
+    border-radius: 999rpx;
+    background: #e7f0ec;
+    color: #668077;
+    font-size: 20rpx;
+  }
+
+  &__suggestion {
+    display: block;
+    margin-top: 16rpx;
+    color: #5c746d;
+    font-size: 24rpx;
+    line-height: 1.7;
+  }
+
+  &__action {
+    width: 100%;
+    margin: 18rpx 0 0;
+    padding: 0;
+    border: 1rpx solid #cddfd8;
+    border-radius: 17rpx;
+    background: #eaf3ef;
+    color: #315f55;
+    font-size: 23rpx;
+    line-height: 64rpx;
+  }
+}
+
+.emotion-journal-list {
+  margin-top: 18rpx;
+}
+
+.emotion-journal-row {
+  padding: 17rpx 0;
+  border-top: 1rpx solid #e4ece8;
+
+  &:first-child {
+    padding-top: 4rpx;
+    border-top: 0;
+  }
+
+  &__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16rpx;
+  }
+
+  &__mood {
+    color: #31564e;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 27rpx;
+    font-weight: 600;
+  }
+
+  &__meta {
+    flex: none;
+    color: #93a49e;
+    font-size: 19rpx;
+  }
+
+  &__note {
+    display: -webkit-box;
+    overflow: hidden;
+    margin-top: 7rpx;
+    color: #71867f;
+    font-size: 22rpx;
+    line-height: 1.6;
+    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+.emotion-tools {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 22rpx;
+}
+
+.emotion-tool {
+  position: relative;
+  flex: 1;
+  min-height: 220rpx;
+  margin: 0;
+  padding: 22rpx;
+  overflow: hidden;
+  border-radius: 27rpx;
+  text-align: left;
+
+  &--breath {
+    border: 1rpx solid #d8e6e0;
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  &--continue {
+    background: #e5efe9;
+  }
+
+  &__orb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46rpx;
+    height: 46rpx;
+    border: 2rpx solid #79a496;
+    border-radius: 50%;
+
+    view {
+      width: 14rpx;
+      height: 14rpx;
+      border-radius: 50%;
+      background: #79a496;
+      transition: transform 500ms ease;
+    }
+  }
+
+  &--active &__orb view {
+    animation: breathing-orb 8s ease-in-out infinite;
+  }
+
+  &__continue-mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46rpx;
+    height: 46rpx;
+    border-radius: 15rpx;
+    background: #d4e5de;
+    color: #4f7b70;
+    font-size: 26rpx;
+  }
+
+  &__label {
+    display: block;
+    margin-top: 26rpx;
+    color: #789088;
+    font-size: 20rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 6rpx;
+    color: #294f47;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 34rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 8rpx;
+    color: #7f938c;
+    font-size: 20rpx;
+    line-height: 1.5;
+  }
+}
+
+.emotion-plan {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 22rpx;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid #dce7e2;
+  border-radius: 25rpx;
+  background: rgba(255, 255, 255, 0.62);
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__label {
+    display: block;
+    color: #8a9c96;
+    font-size: 19rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 6rpx;
+    color: #34564e;
+    font-size: 25rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 6rpx;
+    color: #7c9089;
+    font-size: 20rpx;
+  }
+
+  &__action {
+    flex: none;
+    margin: 0;
+    padding: 0 20rpx;
+    border-radius: 999rpx;
+    background: #e3eee9;
+    color: #456f65;
+    font-size: 21rpx;
+    line-height: 50rpx;
+  }
+}
+
+.emotion-footnote {
+  display: block;
+  margin-top: 26rpx;
+  color: #9aa9a4;
+  font-size: 19rpx;
+  line-height: 1.5;
+  text-align: center;
+}
+
+@keyframes breathing-orb {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(2.4);
+  }
+}
+
+@keyframes emotion-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes emotion-result-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8rpx);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emotion-page,
+  .emotion-analysis {
+    animation: none;
+  }
+
+  .emotion-tool--active .emotion-tool__orb view {
+    animation: none;
+  }
+}

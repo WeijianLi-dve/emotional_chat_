@@ -1,0 +1,223 @@
+.login-page {
+  position: relative;
+  min-height: 100vh;
+  padding: 62rpx 40rpx 48rpx;
+  overflow: hidden;
+  background:
+    linear-gradient(160deg, rgba(223, 239, 233, 0.94), rgba(239, 245, 242, 0.98)),
+    #eff5f2;
+  box-sizing: border-box;
+  animation: login-enter 320ms ease-out both;
+}
+
+.login-orbit {
+  position: absolute;
+  border: 1rpx solid rgba(78, 127, 115, 0.14);
+  border-radius: 50%;
+
+  &--one {
+    top: -180rpx;
+    right: -180rpx;
+    width: 520rpx;
+    height: 520rpx;
+  }
+
+  &--two {
+    top: -70rpx;
+    right: -70rpx;
+    width: 300rpx;
+    height: 300rpx;
+    opacity: 0.65;
+  }
+}
+
+.login-brand {
+  position: relative;
+  z-index: 1;
+  padding: 24rpx 10rpx 54rpx;
+
+  &__title {
+    display: block;
+    margin-top: 20rpx;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 72rpx;
+    font-weight: 600;
+    letter-spacing: 6rpx;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: #617a73;
+    font-size: 27rpx;
+    letter-spacing: 1rpx;
+  }
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  padding: 32rpx;
+  border: 1rpx solid rgba(209, 227, 220, 0.9);
+  border-radius: 34rpx;
+  background: rgba(250, 253, 251, 0.86);
+  box-shadow: 0 24rpx 80rpx rgba(37, 79, 69, 0.1);
+  backdrop-filter: blur(16px);
+  animation: login-card-enter 340ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
+
+  &__modes {
+    display: flex;
+    gap: 10rpx;
+    padding: 6rpx;
+    border-radius: 18rpx;
+    background: #e8f1ed;
+  }
+
+  &__mode {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    border-radius: 14rpx;
+    background: transparent;
+    color: #71877f;
+    font-size: 24rpx;
+    line-height: 58rpx;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      box-shadow 160ms ease;
+
+    &--active {
+      background: #fbfdfc;
+      color: #294f47;
+      box-shadow: 0 4rpx 14rpx rgba(46, 86, 77, 0.08);
+    }
+  }
+
+  &__title {
+    display: block;
+    margin-top: 34rpx;
+    color: #23463f;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 42rpx;
+    font-weight: 600;
+  }
+
+  &__note {
+    display: block;
+    margin-top: 10rpx;
+    color: #7c9089;
+    font-size: 23rpx;
+    line-height: 1.65;
+  }
+
+  &__error {
+    display: block;
+    margin-top: 16rpx;
+    color: #a35449;
+    font-size: 23rpx;
+    line-height: 1.55;
+  }
+
+  &__submit {
+    width: 100%;
+    margin: 26rpx 0 0;
+    padding: 0;
+    border-radius: 20rpx;
+    background: #2f655b;
+    color: #f8fcfa;
+    font-size: 27rpx;
+    line-height: 84rpx;
+    transition:
+      opacity 160ms ease,
+      transform 160ms ease;
+
+    &--busy {
+      opacity: 0.7;
+    }
+  }
+
+  &__privacy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 20rpx;
+    color: #94a59f;
+    font-size: 20rpx;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  &__privacy-link {
+    display: inline;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #55776e;
+    font-size: inherit;
+    line-height: inherit;
+    text-decoration: underline;
+
+    &::after {
+      border: 0;
+    }
+  }
+}
+
+.login-field {
+  margin-top: 24rpx;
+
+  &__label {
+    display: block;
+    margin-bottom: 10rpx;
+    color: #526f67;
+    font-size: 23rpx;
+  }
+
+  &__input {
+    height: 78rpx;
+    padding: 0 20rpx;
+    border: 1rpx solid #d9e6e1;
+    border-radius: 18rpx;
+    background: rgba(255, 255, 255, 0.7);
+    color: #294a43;
+    font-size: 27rpx;
+    box-sizing: border-box;
+  }
+
+  &__placeholder {
+    color: #a4b3ae;
+  }
+}
+
+@keyframes login-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes login-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10rpx);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-page,
+  .login-card {
+    animation: none;
+  }
+}

@@ -1,0 +1,141 @@
+.privacy-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+
+  &__backdrop {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: rgba(17, 43, 38, 0.42);
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  &__panel {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    max-height: 82vh;
+    padding: 18rpx 36rpx calc(36rpx + env(safe-area-inset-bottom));
+    border-radius: 34rpx 34rpx 0 0;
+    background: #f8fbf9;
+    box-shadow: 0 -16rpx 60rpx rgba(24, 54, 50, 0.15);
+    opacity: 0.78;
+    transform: translate3d(0, 105%, 0);
+    transition:
+      transform 280ms cubic-bezier(0.22, 0.78, 0.3, 1),
+      opacity 220ms ease;
+    will-change: transform, opacity;
+  }
+
+  &--open {
+    .privacy-sheet__backdrop {
+      opacity: 1;
+    }
+
+    .privacy-sheet__panel {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  &--closing {
+    .privacy-sheet__backdrop {
+      opacity: 0;
+    }
+
+    .privacy-sheet__panel {
+      opacity: 0.78;
+      transform: translate3d(0, 105%, 0);
+    }
+  }
+
+  &__handle {
+    width: 72rpx;
+    height: 8rpx;
+    margin: 0 auto 26rpx;
+    border-radius: 8rpx;
+    background: #d6e4df;
+  }
+
+  &__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24rpx;
+  }
+
+  &__title {
+    display: block;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 40rpx;
+    font-weight: 600;
+  }
+
+  &__subtitle {
+    display: block;
+    margin-top: 8rpx;
+    color: #6b817b;
+    font-size: 24rpx;
+    line-height: 1.5;
+  }
+
+  &__close {
+    flex: none;
+    margin: 0;
+    padding: 0 20rpx;
+    border: 1rpx solid #d4e3dd;
+    border-radius: 999rpx;
+    background: #eef5f2;
+    color: #365f56;
+    font-size: 24rpx;
+    line-height: 54rpx;
+    transition:
+      background-color 160ms ease,
+      transform 160ms ease;
+
+    &::after {
+      border: 0;
+    }
+  }
+
+  &__content {
+    height: 54vh;
+    margin-top: 30rpx;
+  }
+
+  &__section {
+    padding: 24rpx 0;
+    border-top: 1rpx solid #e1ebe7;
+  }
+
+  &__section-title {
+    display: block;
+    margin-bottom: 10rpx;
+    color: #284b44;
+    font-size: 28rpx;
+    font-weight: 600;
+  }
+
+  &__paragraph {
+    display: block;
+    color: #58716a;
+    font-size: 26rpx;
+    line-height: 1.78;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .privacy-sheet__backdrop,
+  .privacy-sheet__panel {
+    transition-duration: 20ms;
+  }
+}

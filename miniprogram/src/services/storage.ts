@@ -1,0 +1,92 @@
+import Taro from '@tarojs/taro'
+import type { AppPreferences, AuthUser } from '../types/api'
+
+const TOKEN_KEY = 'xinyu_access_token'
+const USER_KEY = 'xinyu_user'
+const LOCK_TOKEN_KEY = 'xinyu_app_lock_token'
+const ACTIVE_SESSION_KEY = 'xinyu_active_session'
+const PREFERENCES_KEY = 'xinyu_preferences'
+const PENDING_PROMPT_KEY = 'xinyu_pending_chat_prompt'
+
+const DEFAULT_PREFERENCES: AppPreferences = {
+  useLongTermMemory: true,
+  conversationMode: 'listen'
+}
+
+export function getToken(): string {
+  return String(Taro.getStorageSync(TOKEN_KEY) || '')
+}
+
+export function getStoredUser(): AuthUser | null {
+  const value = Taro.getStorageSync(USER_KEY)
+  if (!value || typeof value !== 'object' || !value.user_id) {
+    return null
+  }
+  return value as AuthUser
+}
+
+export function saveAuth(token: string, user: AuthUser): void {
+  Taro.setStorageSync(TOKEN_KEY, token)
+  Taro.setStorageSync(USER_KEY, user)
+}
+
+export function updateStoredUser(user: AuthUser): void {
+  Taro.setStorageSync(USER_KEY, user)
+}
+
+export function clearAuth(): void {
+  Taro.removeStorageSync(TOKEN_KEY)
+  Taro.removeStorageSync(USER_KEY)
+  Taro.removeStorageSync(LOCK_TOKEN_KEY)
+  Taro.removeStorageSync(ACTIVE_SESSION_KEY)
+  Taro.removeStorageSync(PENDING_PROMPT_KEY)
+}
+
+export function getAppLockToken(): string {
+  return String(Taro.getStorageSync(LOCK_TOKEN_KEY) || '')
+}
+
+export function saveAppLockToken(token: string): void {
+  Taro.setStorageSync(LOCK_TOKEN_KEY, token)
+}
+
+export function clearAppLockToken(): void {
+  Taro.removeStorageSync(LOCK_TOKEN_KEY)
+}
+
+export function getActiveSessionId(): string {
+  return String(Taro.getStorageSync(ACTIVE_SESSION_KEY) || '')
+}
+
+export function setActiveSessionId(sessionId: string | null): void {
+  if (sessionId) {
+    Taro.setStorageSync(ACTIVE_SESSION_KEY, sessionId)
+  } else {
+    Taro.removeStorageSync(ACTIVE_SESSION_KEY)
+  }
+}
+
+export function getPreferences(): AppPreferences {
+  const value = Taro.getStorageSync(PREFERENCES_KEY)
+  if (!value || typeof value !== 'object') {
+    return { ...DEFAULT_PREFERENCES }
+  }
+  return {
+    ...DEFAULT_PREFERENCES,
+    ...value
+  }
+}
+
+export function setPreferences(preferences: AppPreferences): void {
+  Taro.setStorageSync(PREFERENCES_KEY, preferences)
+}
+
+export function setPendingChatPrompt(prompt: string): void {
+  Taro.setStorageSync(PENDING_PROMPT_KEY, prompt)
+}
+
+export function consumePendingChatPrompt(): string {
+  const value = String(Taro.getStorageSync(PENDING_PROMPT_KEY) || '')
+  Taro.removeStorageSync(PENDING_PROMPT_KEY)
+  return value
+}
