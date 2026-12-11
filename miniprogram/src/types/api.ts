@@ -127,6 +127,42 @@ export interface SelfCareItem {
 export interface SelfCareLibrary {
   items: SelfCareItem[]
   categories: string[]
+  recent_records?: SelfCarePracticeRecord[]
+}
+
+export interface SelfCarePracticeRecord {
+  record_id: string
+  content_id: string
+  content_title: string
+  duration_seconds: number
+  completed: boolean
+  rating?: number | null
+  helpful?: boolean | null
+  feedback?: string
+  created_at: string
+}
+
+export interface SelfCarePracticeSession {
+  content_id: string
+  total_seconds: number
+  remaining_seconds: number
+  elapsed_seconds: number
+  status: 'ready' | 'running' | 'paused'
+  deadline_at?: string | null
+  updated_at: string
+}
+
+export interface SelfCarePracticeSessionResponse {
+  session: SelfCarePracticeSession | null
+}
+
+export interface SelfCarePracticeSessionPayload {
+  content_id: string
+  total_seconds: number
+  remaining_seconds: number
+  elapsed_seconds: number
+  status: 'ready' | 'running' | 'paused'
+  deadline_at?: string | null
 }
 
 export interface SelfCarePracticePayload {

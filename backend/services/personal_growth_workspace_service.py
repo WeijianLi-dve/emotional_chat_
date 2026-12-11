@@ -12,6 +12,7 @@ from backend.database import (
     GrowthReview,
     GrowthTimelineEvent,
     SelfHelpFavorite,
+    SelfHelpPracticeSession,
     SelfHelpPracticeRecord,
     UserContentFavorite,
     UserGrowthCoachState,
@@ -20,7 +21,7 @@ from backend.services.field_encryption import (
     decrypt_sensitive_field,
     encrypt_sensitive_field,
 )
-
+from backend.utils.datetime_utils import utc_isoformat
 
 SELF_HELP_CONTENT = [
     {
@@ -393,7 +394,7 @@ class PersonalGrowthWorkspaceService:
                 {"count": 0, "last_at": None, "ratings": [], "helpful": 0},
             )
             bucket["count"] += 1
-            bucket["last_at"] = bucket["last_at"] or row.created_at.isoformat()
+            bucket["last_at"] = bucket["last_at"] or utc_isoformat(row.created_at)
             if row.rating is not None:
                 bucket["ratings"].append(row.rating)
             if row.helpful:
@@ -474,6 +475,87 @@ class PersonalGrowthWorkspaceService:
                 )
             db.db.commit()
             return {"content_id": content_id, "favorite": favorite}
+
+    def get_practice_session(self, user_id: str) -> Dict[str, Any]:
+        with DatabaseManager() as db:
+            row = (
+                db.db.query(SelfHelpPracticeSession)
+                .filter(SelfHelpPracticeSession.user_id == user_id)
+                .first()
+            )
+            if not row:
+                return {"session": None}
+            if row.status == "running" and row.deadline_at:
+                now = datetime.utcnow()
+                remaining = max(
+                    0,
+                    int((row.deadline_at - now).total_seconds() + 0.999),
+                )
+                row.remaining_seconds = min(
+                    remaining,
+                    max(0, int(row.total_seconds or 0)),
+                )
+                row.elapsed_seconds = max(
+                    0,
+                    int(row.total_seconds or 0) - row.remaining_seconds,
+                )
+                row.status = "paused"
+                row.deadline_at = None
+                row.updated_at = now
+                db.db.commit()
+                db.db.refresh(row)
+            return {"session": self._serialize_practice_session(row)}
+
+    def save_practice_session(
+        self,
+        user_id: str,
+        *,
+        content_id: str,
+        total_seconds: int,
+        remaining_seconds: int,
+        status: str,
+        deadline_at: Optional[str],
+    ) -> Dict[str, Any]:
+        self._require_content(content_id)
+        if status not in {"ready", "running", "paused"}:
+            raise ValueError("练习计时状态无效")
+        total = max(0, min(int(total_seconds), 7200))
+        remaining = max(0, min(int(remaining_seconds), total))
+        elapsed = max(0, total - remaining)
+        now = datetime.utcnow()
+        deadline = self._parse_datetime(deadline_at) if status == "running" else None
+        if status == "running" and not deadline:
+            deadline = now + timedelta(seconds=remaining)
+        with DatabaseManager() as db:
+            row = (
+                db.db.query(SelfHelpPracticeSession)
+                .filter(SelfHelpPracticeSession.user_id == user_id)
+                .first()
+            )
+            if not row:
+                row = SelfHelpPracticeSession(user_id=user_id)
+                db.db.add(row)
+            row.content_id = content_id
+            row.total_seconds = total
+            row.remaining_seconds = remaining
+            row.elapsed_seconds = elapsed
+            row.status = status
+            row.deadline_at = deadline
+            row.updated_at = now
+            db.db.commit()
+            db.db.refresh(row)
+            return {"session": self._serialize_practice_session(row)}
+
+    def clear_practice_session(self, user_id: str) -> None:
+        with DatabaseManager() as db:
+            row = (
+                db.db.query(SelfHelpPracticeSession)
+                .filter(SelfHelpPracticeSession.user_id == user_id)
+                .first()
+            )
+            if row:
+                db.db.delete(row)
+                db.db.commit()
 
     def record_practice(
         self,
@@ -557,7 +639,21 @@ class PersonalGrowthWorkspaceService:
             "rating": row.rating,
             "helpful": row.helpful,
             "feedback": decrypt_sensitive_field(row.feedback) or "",
-            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "created_at": utc_isoformat(row.created_at),
+        }
+
+    @staticmethod
+    def _serialize_practice_session(
+        row: SelfHelpPracticeSession,
+    ) -> Dict[str, Any]:
+        return {
+            "content_id": row.content_id,
+            "total_seconds": int(row.total_seconds or 0),
+            "remaining_seconds": int(row.remaining_seconds or 0),
+            "elapsed_seconds": int(row.elapsed_seconds or 0),
+            "status": row.status,
+            "deadline_at": utc_isoformat(row.deadline_at),
+            "updated_at": utc_isoformat(row.updated_at),
         }
 
     @staticmethod

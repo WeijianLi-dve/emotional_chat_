@@ -11,6 +11,15 @@ import {
   splitLinkText
 } from '../src/utils/links'
 import { parseApiDate } from '../src/utils/format'
+import {
+  carePracticeProgress,
+  createCarePracticeSession,
+  isCarePracticeSession,
+  pauseCarePractice,
+  restoreCarePractice,
+  resumeCarePractice,
+  tickCarePractice
+} from '../src/utils/carePractice'
 
 function encode(value: string): Uint8Array {
   return new TextEncoder().encode(value)
@@ -104,5 +113,29 @@ assert.equal(
   parseApiDate('2026-12-10T20:48:00').toISOString(),
   '2026-12-10T20:48:00.000Z'
 )
+
+const careSession = createCarePracticeSession('sleep_wind_down', 600, 1000)
+assert.equal(careSession.remainingSeconds, 600)
+assert.equal(careSession.status, 'ready')
+
+const runningCareSession = resumeCarePractice(careSession, 1000)
+assert.equal(runningCareSession.status, 'running')
+assert.equal(runningCareSession.deadlineAt, 601000)
+
+const tickedCareSession = tickCarePractice(runningCareSession, 21000)
+assert.equal(tickedCareSession.remainingSeconds, 580)
+assert.equal(tickedCareSession.elapsedSeconds, 20)
+assert.equal(Math.round(carePracticeProgress(tickedCareSession)), 3)
+
+const pausedCareSession = pauseCarePractice(tickedCareSession, 22000)
+assert.equal(pausedCareSession.status, 'paused')
+assert.equal(pausedCareSession.remainingSeconds, 579)
+
+const restoredCareSession = restoreCarePractice(runningCareSession, 21000)
+assert.equal(restoredCareSession.status, 'paused')
+assert.equal(restoredCareSession.remainingSeconds, 580)
+assert.equal(restoredCareSession.deadlineAt, undefined)
+assert.equal(isCarePracticeSession(restoredCareSession), true)
+assert.equal(isCarePracticeSession({ contentId: 'broken' }), false)
 
 console.log('parser tests passed')

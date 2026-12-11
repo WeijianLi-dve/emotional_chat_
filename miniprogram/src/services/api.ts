@@ -17,7 +17,11 @@ import type {
   SafetyPlan,
   SafetyPlanPayload,
   SelfCareLibrary,
+  SelfCarePracticeSession,
+  SelfCarePracticeSessionPayload,
+  SelfCarePracticeSessionResponse,
   SelfCarePracticePayload,
+  SelfCarePracticeRecord,
   SessionHistory,
   SessionList
 } from '../types/api'
@@ -278,11 +282,37 @@ export async function getSelfCareLibrary(): Promise<SelfCareLibrary> {
   return request<SelfCareLibrary>('/growth/library')
 }
 
+export async function getRemoteSelfCarePracticeSession(): Promise<SelfCarePracticeSession | null> {
+  const response = await request<SelfCarePracticeSessionResponse>(
+    '/growth/library/practice-session'
+  )
+  return response.session
+}
+
+export async function saveRemoteSelfCarePracticeSession(
+  payload: SelfCarePracticeSessionPayload
+): Promise<SelfCarePracticeSession | null> {
+  const response = await request<SelfCarePracticeSessionResponse>(
+    '/growth/library/practice-session',
+    {
+      method: 'PUT',
+      data: payload
+    }
+  )
+  return response.session
+}
+
+export async function clearRemoteSelfCarePracticeSession(): Promise<void> {
+  await request('/growth/library/practice-session', {
+    method: 'DELETE'
+  })
+}
+
 export async function recordSelfCarePractice(
   contentId: string,
   payload: SelfCarePracticePayload
-): Promise<unknown> {
-  return request(
+): Promise<SelfCarePracticeRecord> {
+  return request<SelfCarePracticeRecord>(
     `/growth/library/${encodeURIComponent(contentId)}/practice`,
     {
       method: 'POST',

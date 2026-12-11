@@ -120,19 +120,107 @@
 
 .care-section-heading {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 20rpx;
   margin: 36rpx 4rpx 18rpx;
+  scroll-margin-top: 24rpx;
+
+  &__main {
+    min-width: 0;
+  }
 
   &__title {
+    display: block;
     color: #284b44;
     font-size: 29rpx;
     font-weight: 600;
   }
 
-  &__hint {
+  &__copy {
+    display: block;
+    margin-top: 8rpx;
     color: #607770;
     font-size: 22rpx;
+    line-height: 1.55;
+  }
+
+  &__hint {
+    flex: none;
+    padding-top: 4rpx;
+    color: #607770;
+    font-size: 20rpx;
+  }
+}
+
+.care-recent {
+  margin-bottom: 16rpx;
+  padding: 20rpx 22rpx;
+  border: 1rpx solid #d7e5df;
+  border-radius: 24rpx;
+  background: rgba(249, 252, 250, 0.9);
+
+  &__heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16rpx;
+    margin-bottom: 10rpx;
+  }
+
+  &__title {
+    color: #31564e;
+    font-size: 23rpx;
+    font-weight: 600;
+  }
+
+  &__hint {
+    color: #70847d;
+    font-size: 19rpx;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16rpx;
+    padding: 14rpx 0;
+    border-top: 1rpx solid #e4ede9;
+
+    &--new {
+      margin: 0 -10rpx;
+      padding-right: 10rpx;
+      padding-left: 10rpx;
+      border-radius: 14rpx;
+      background: #edf6f2;
+    }
+  }
+
+  &__main {
+    min-width: 0;
+  }
+
+  &__name {
+    display: block;
+    overflow: hidden;
+    color: #355b52;
+    font-size: 23rpx;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__meta {
+    display: block;
+    margin-top: 4rpx;
+    color: #6c817a;
+    font-size: 19rpx;
+  }
+
+  &__badge {
+    flex: none;
+    color: #2f655b;
+    font-size: 19rpx;
+    font-weight: 600;
   }
 }
 
@@ -361,22 +449,46 @@
 
   &__timer {
     margin-top: 20rpx;
-    padding: 18rpx;
+    padding: 22rpx 20rpx 20rpx;
     border-radius: 20rpx;
-    background: #e7f1ed;
+    background:
+      radial-gradient(circle at 50% 0, rgba(255, 255, 255, 0.72), transparent 58%),
+      #e7f1ed;
     text-align: center;
+  }
 
-    text {
-      display: block;
-      color: #315b52;
-      font-size: 22rpx;
+  &__time {
+    display: block;
+    color: #214b43;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 72rpx;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: 3rpx;
+    line-height: 1.15;
+  }
 
-      &:first-child {
-        font-family: 'Songti SC', 'STSong', serif;
-        font-size: 48rpx;
-        font-weight: 600;
-      }
-    }
+  &__timer-copy {
+    display: block;
+    margin-top: 6rpx;
+    color: #526f67;
+    font-size: 21rpx;
+    line-height: 1.55;
+  }
+
+  &__progress {
+    height: 8rpx;
+    margin-top: 16rpx;
+    overflow: hidden;
+    border-radius: 999rpx;
+    background: rgba(47, 101, 91, 0.12);
+  }
+
+  &__progress-value {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #76a798, #2f655b);
+    transition: width 350ms linear;
   }
 
   &__actions {
@@ -386,13 +498,16 @@
   }
 
   &__primary,
+  &__reset,
+  &__finish,
   &__chat {
     flex: 1;
+    min-width: 0;
     margin: 0;
     padding: 0;
     border-radius: 18rpx;
-    font-size: 24rpx;
-    line-height: 72rpx;
+    font-size: 22rpx;
+    line-height: 68rpx;
   }
 
   &__primary {
@@ -400,10 +515,36 @@
     color: #f8fcfa;
   }
 
+  &__finish {
+    border: 1rpx solid #9cbeb3;
+    background: #e5f1ec;
+    color: #2f655b;
+  }
+
+  &__reset {
+    border: 1rpx solid #d5dfdb;
+    background: #f7faf8;
+    color: #60756f;
+  }
+
+  &__chat-row {
+    display: flex;
+    margin-top: 12rpx;
+  }
+
   &__chat {
     border: 1rpx solid #cfdfd9;
     background: #edf5f1;
     color: #315f55;
+  }
+
+  &__save-note {
+    display: block;
+    margin-top: 12rpx;
+    color: #687d76;
+    font-size: 19rpx;
+    line-height: 1.55;
+    text-align: center;
   }
 }
 
@@ -417,7 +558,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .care-tool {
+  .care-tool,
+  .care-practice__progress-value {
     transition: none;
   }
 }

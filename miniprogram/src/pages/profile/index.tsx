@@ -261,10 +261,10 @@ export default function ProfilePage() {
           <View />
         </View>
         <View className='profile-care__main'>
-          <Text className='profile-care__eyebrow'>自助照顾</Text>
+          <Text className='profile-care__eyebrow'>我的工具箱</Text>
           <Text className='profile-care__title'>此刻需要什么，就先用哪一个</Text>
           <Text className='profile-care__copy'>
-            呼吸、着陆、睡前缓冲和身体舒展
+            呼吸、着陆、睡前缓冲的倒计时和练习记录都在这里
           </Text>
         </View>
         <Text className='profile-care__arrow'>›</Text>

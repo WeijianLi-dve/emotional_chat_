@@ -1,4 +1,4 @@
 export default definePageConfig({
-  navigationBarTitleText: '自助照顾',
+  navigationBarTitleText: '我的工具箱',
   enablePullDownRefresh: true
 })

@@ -16,12 +16,16 @@ from backend.database import (
 )
 from backend.models import PersonalizationUpdateRequest
 from backend.routers import personalization as personalization_module
-from backend.services import proactive_care_service as care_module
+from backend.services import personal_growth_workspace_service as growth_module
 from backend.services import personal_product_service as personal_module
+from backend.services import proactive_care_service as care_module
+from backend.services.personal_growth_workspace_service import (
+    PersonalGrowthWorkspaceService,
+)
 from backend.services.personal_product_service import PersonalProductService
 from backend.services.personalization_service import get_personalization_service
-from backend.services.prompt_composer import PromptComposer
 from backend.services.proactive_care_service import ProactiveCareService
+from backend.services.prompt_composer import PromptComposer
 
 
 @pytest.fixture()
@@ -54,6 +58,11 @@ def isolated_session_factory(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(
         personal_module,
+        "DatabaseManager",
+        TestDatabaseManager,
+    )
+    monkeypatch.setattr(
+        growth_module,
         "DatabaseManager",
         TestDatabaseManager,
     )
@@ -204,3 +213,62 @@ def test_weekly_helpful_review_aggregates_recent_user_data(
     assert review["practices"][0]["practice_count"] == 2
     assert review["practices"][0]["average_rating"] == 4.5
     assert "不是诊断" in review["privacy_note"]
+
+
+def test_self_help_library_serializes_practice_time_as_utc(
+    isolated_session_factory,
+):
+    with isolated_session_factory() as db:
+        db.add(
+            SelfHelpPracticeRecord(
+                record_id="practice_utc",
+                user_id="alice",
+                content_id="sleep_wind_down",
+                duration_seconds=600,
+                completed=True,
+                helpful=True,
+                created_at=datetime(2026, 12, 11, 4, 48, 0),
+            )
+        )
+        db.commit()
+
+    library = PersonalGrowthWorkspaceService().list_library("alice")
+    sleep_item = next(item for item in library["items"] if item["content_id"] == "sleep_wind_down")
+
+    assert sleep_item["history"]["last_at"].endswith("Z")
+    assert library["recent_records"][0]["created_at"].endswith("Z")
+
+
+def test_self_help_practice_session_persists_and_is_user_scoped(
+    isolated_session_factory,
+):
+    service = PersonalGrowthWorkspaceService()
+    saved = service.save_practice_session(
+        "alice",
+        content_id="breathing_4_6",
+        total_seconds=180,
+        remaining_seconds=121,
+        status="paused",
+        deadline_at=None,
+    )
+
+    assert saved["session"]["remaining_seconds"] == 121
+    assert saved["session"]["status"] == "paused"
+    restored = service.get_practice_session("alice")
+    assert restored["session"]["content_id"] == "breathing_4_6"
+    assert restored["session"]["remaining_seconds"] == 121
+    assert service.get_practice_session("bob")["session"] is None
+
+    reset = service.save_practice_session(
+        "alice",
+        content_id="breathing_4_6",
+        total_seconds=180,
+        remaining_seconds=180,
+        status="ready",
+        deadline_at=None,
+    )
+    assert reset["session"]["remaining_seconds"] == 180
+    assert reset["session"]["elapsed_seconds"] == 0
+
+    service.clear_practice_session("alice")
+    assert service.get_practice_session("alice")["session"] is None

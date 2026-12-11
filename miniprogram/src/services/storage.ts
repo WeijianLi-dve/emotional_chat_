@@ -4,6 +4,10 @@ import type {
   AuthUser,
   PendingReplyDraft
 } from '../types/api'
+import {
+  isCarePracticeSession,
+  type CarePracticeSession
+} from '../utils/carePractice'
 
 const TOKEN_KEY = 'xinyu_access_token'
 const USER_KEY = 'xinyu_user'
@@ -12,6 +16,7 @@ const ACTIVE_SESSION_KEY = 'xinyu_active_session'
 const PREFERENCES_KEY = 'xinyu_preferences'
 const PENDING_PROMPT_KEY = 'xinyu_pending_chat_prompt'
 const PENDING_REPLIES_KEY = 'xinyu_pending_replies'
+const CARE_PRACTICE_KEY_PREFIX = 'xinyu_care_practice'
 
 const DEFAULT_PREFERENCES: AppPreferences = {
   useLongTermMemory: true,
@@ -40,12 +45,16 @@ export function updateStoredUser(user: AuthUser): void {
 }
 
 export function clearAuth(): void {
+  const user = getStoredUser()
   Taro.removeStorageSync(TOKEN_KEY)
   Taro.removeStorageSync(USER_KEY)
   Taro.removeStorageSync(LOCK_TOKEN_KEY)
   Taro.removeStorageSync(ACTIVE_SESSION_KEY)
   Taro.removeStorageSync(PENDING_PROMPT_KEY)
   Taro.removeStorageSync(PENDING_REPLIES_KEY)
+  if (user) {
+    clearCarePracticeSession(user.user_id)
+  }
 }
 
 export function getAppLockToken(): string {
@@ -70,6 +79,37 @@ export function setActiveSessionId(sessionId: string | null): void {
   } else {
     Taro.removeStorageSync(ACTIVE_SESSION_KEY)
   }
+}
+
+function carePracticeKey(userId: string): string {
+  return `${CARE_PRACTICE_KEY_PREFIX}:${userId}`
+}
+
+export function getCarePracticeSession(
+  userId: string
+): CarePracticeSession | null {
+  if (!userId) {
+    return null
+  }
+  const value = Taro.getStorageSync(carePracticeKey(userId))
+  return isCarePracticeSession(value) ? value : null
+}
+
+export function saveCarePracticeSession(
+  userId: string,
+  session: CarePracticeSession
+): void {
+  if (!userId) {
+    return
+  }
+  Taro.setStorageSync(carePracticeKey(userId), session)
+}
+
+export function clearCarePracticeSession(userId: string): void {
+  if (!userId) {
+    return
+  }
+  Taro.removeStorageSync(carePracticeKey(userId))
 }
 
 export function getPreferences(): AppPreferences {

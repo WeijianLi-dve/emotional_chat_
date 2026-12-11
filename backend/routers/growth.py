@@ -123,6 +123,15 @@ class SelfHelpPracticeRequest(BaseModel):
     feedback: str = Field("", max_length=2000)
 
 
+class SelfHelpPracticeSessionRequest(BaseModel):
+    content_id: str = Field(..., min_length=1, max_length=100)
+    total_seconds: int = Field(..., ge=0, le=7200)
+    remaining_seconds: int = Field(..., ge=0, le=7200)
+    elapsed_seconds: int = Field(0, ge=0, le=7200)
+    status: str = Field(..., pattern=r"^(ready|running|paused)$")
+    deadline_at: Optional[str] = None
+
+
 @router.get("/calendar")
 async def get_emotion_calendar(
     request: Request,
@@ -396,6 +405,41 @@ async def get_self_help_library(request: Request):
     return personal_growth_workspace_service.list_library(
         get_current_user_id(request)
     )
+
+
+@router.get("/library/practice-session")
+async def get_self_help_practice_session(request: Request):
+    return personal_growth_workspace_service.get_practice_session(
+        get_current_user_id(request)
+    )
+
+
+@router.put("/library/practice-session")
+async def save_self_help_practice_session(
+    payload: SelfHelpPracticeSessionRequest,
+    request: Request,
+):
+    try:
+        return personal_growth_workspace_service.save_practice_session(
+            get_current_user_id(request),
+            content_id=payload.content_id,
+            total_seconds=payload.total_seconds,
+            remaining_seconds=payload.remaining_seconds,
+            status=payload.status,
+            deadline_at=payload.deadline_at,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.delete("/library/practice-session")
+async def clear_self_help_practice_session(request: Request):
+    personal_growth_workspace_service.clear_practice_session(
+        get_current_user_id(request)
+    )
+    return {"cleared": True}
 
 
 @router.post("/library/{content_id}/favorite")

@@ -9,22 +9,44 @@ import { useEffect, useRef, useState } from 'react'
 import BackToTopButton from '@/components/BackToTopButton'
 import {
   ApiError,
+  clearRemoteSelfCarePracticeSession,
   friendlyError,
   getPersonalDashboard,
+  getRemoteSelfCarePracticeSession,
   getSelfCareLibrary,
-  recordSelfCarePractice
+  recordSelfCarePractice,
+  saveRemoteSelfCarePracticeSession
 } from '@/services/api'
 import {
+  clearCarePracticeSession,
   clearAuth,
+  getCarePracticeSession,
+  getStoredUser,
   getToken,
+  saveCarePracticeSession,
   setActiveSessionId
 } from '@/services/storage'
 import type {
   EmotionDashboard,
   SelfCareItem,
-  SelfCareLibrary
+  SelfCareLibrary,
+  SelfCarePracticeSession,
+  SelfCarePracticeRecord
 } from '@/types/api'
-import { emotionLabel } from '@/utils/format'
+import {
+  carePracticeProgress,
+  createCarePracticeSession,
+  pauseCarePractice,
+  restoreCarePractice,
+  resumeCarePractice,
+  tickCarePractice,
+  type CarePracticeSession
+} from '@/utils/carePractice'
+import {
+  emotionLabel,
+  formatSessionTime,
+  parseApiDate
+} from '@/utils/format'
 import './index.scss'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -54,22 +76,56 @@ function formatDuration(seconds: number): string {
   return `${Math.max(1, Math.round(seconds / 60))} 分钟`
 }
 
+function formatCountdown(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.round(seconds))
+  const minutes = Math.floor(safeSeconds / 60)
+  return `${String(minutes).padStart(2, '0')}:${String(
+    safeSeconds % 60
+  ).padStart(2, '0')}`
+}
+
+function fromRemotePracticeSession(
+  session: SelfCarePracticeSession
+): CarePracticeSession {
+  const deadline = session.deadline_at
+    ? parseApiDate(session.deadline_at).getTime()
+    : undefined
+  return {
+    contentId: session.content_id,
+    totalSeconds: session.total_seconds,
+    remainingSeconds: session.remaining_seconds,
+    elapsedSeconds: session.elapsed_seconds,
+    status: session.status,
+    deadlineAt: Number.isFinite(deadline) ? deadline : undefined,
+    updatedAt: parseApiDate(session.updated_at).getTime()
+  }
+}
+
 export default function CarePage() {
   const [dashboard, setDashboard] = useState<EmotionDashboard | null>(null)
   const [library, setLibrary] = useState<SelfCareLibrary | null>(null)
   const [activeItem, setActiveItem] = useState<SelfCareItem | null>(null)
-  const [remainingSeconds, setRemainingSeconds] = useState(0)
-  const [running, setRunning] = useState(false)
+  const [practiceSession, setPracticeSession] =
+    useState<CarePracticeSession | null>(null)
+  const [lastSavedRecord, setLastSavedRecord] =
+    useState<SelfCarePracticeRecord | null>(null)
+  const [restoredPractice, setRestoredPractice] = useState(false)
   const [recording, setRecording] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [backToTopVisible, setBackToTopVisible] = useState(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const deadlineRef = useRef(0)
-  const startedAtRef = useRef(0)
-  const activeDurationRef = useRef(0)
+  const sessionRef = useRef<CarePracticeSession | null>(null)
+  const activeItemRef = useRef<SelfCareItem | null>(null)
   const completionStartedRef = useRef(false)
   const recordingRef = useRef(false)
+  const restoreAttemptedRef = useRef(false)
+  const remoteSyncQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const remainingSeconds = practiceSession?.remainingSeconds || 0
+  const running = practiceSession?.status === 'running'
+  const progress = practiceSession
+    ? carePracticeProgress(practiceSession)
+    : 0
 
   const routeToLogin = () => {
     clearAuth()
@@ -81,7 +137,67 @@ export default function CarePage() {
       clearInterval(timerRef.current)
       timerRef.current = null
     }
-    setRunning(false)
+  }
+
+  const currentUserId = () => getStoredUser()?.user_id || ''
+
+  const syncRemotePracticeSession = (
+    next: CarePracticeSession | null
+  ): Promise<void> => {
+    const task = remoteSyncQueueRef.current.then(async () => {
+      try {
+        if (!next) {
+          await clearRemoteSelfCarePracticeSession()
+          return
+        }
+        await saveRemoteSelfCarePracticeSession({
+          content_id: next.contentId,
+          total_seconds: next.totalSeconds,
+          remaining_seconds: next.remainingSeconds,
+          elapsed_seconds: next.elapsedSeconds,
+          status: next.status,
+          deadline_at: next.deadlineAt
+            ? new Date(next.deadlineAt).toISOString()
+            : null
+        })
+      } catch {
+        // 本地缓存仍保留进度；下次联网时会以数据库或缓存中较新的状态恢复。
+      }
+    })
+    remoteSyncQueueRef.current = task
+    return task
+  }
+
+  const updatePracticeSession = (
+    next: CarePracticeSession | null,
+    persist = true,
+    syncRemote = true
+  ) => {
+    sessionRef.current = next
+    setPracticeSession(next)
+    const userId = currentUserId()
+    if (!userId) {
+      return
+    }
+    if (next && persist) {
+      saveCarePracticeSession(userId, next)
+    } else if (!next) {
+      clearCarePracticeSession(userId)
+    }
+    if (syncRemote) {
+      void syncRemotePracticeSession(next)
+    }
+  }
+
+  const pauseCurrentPractice = () => {
+    const current = sessionRef.current
+    if (!current) {
+      return null
+    }
+    const paused = pauseCarePractice(current)
+    stopTimer()
+    updatePracticeSession(paused)
+    return paused
   }
 
   useEffect(
@@ -89,9 +205,52 @@ export default function CarePage() {
       if (timerRef.current) {
         clearInterval(timerRef.current)
       }
+      const current = sessionRef.current
+      const userId = currentUserId()
+      if (current?.status === 'running' && userId) {
+        saveCarePracticeSession(
+          userId,
+          pauseCarePractice(current, Date.now())
+        )
+      }
     },
     []
   )
+
+  const restoreSavedPractice = (
+    items: SelfCareItem[],
+    remoteSession?: SelfCarePracticeSession | null
+  ) => {
+    if (restoreAttemptedRef.current || activeItemRef.current) {
+      return
+    }
+    restoreAttemptedRef.current = true
+    const userId = currentUserId()
+    const saved = remoteSession
+      ? fromRemotePracticeSession(remoteSession)
+      : getCarePracticeSession(userId)
+    if (!saved) {
+      return
+    }
+    const item = items.find(
+      (candidate) => candidate.content_id === saved.contentId
+    )
+    if (!item) {
+      clearCarePracticeSession(userId)
+      return
+    }
+    const restored = restoreCarePractice(saved)
+    activeItemRef.current = item
+    setActiveItem(item)
+    updatePracticeSession(restored)
+    setRestoredPractice(true)
+    setTimeout(() => {
+      void Taro.pageScrollTo({
+        selector: '#active-care-practice',
+        duration: 260
+      })
+    }, 120)
+  }
 
   const load = async () => {
     if (!getToken()) {
@@ -100,17 +259,22 @@ export default function CarePage() {
     }
     setLoading(true)
     setError('')
-    const [dashboardResult, libraryResult] = await Promise.allSettled([
-      getPersonalDashboard(),
-      getSelfCareLibrary()
-    ])
+    const [dashboardResult, libraryResult, practiceSessionResult] =
+      await Promise.allSettled([
+        getPersonalDashboard(),
+        getSelfCareLibrary(),
+        getRemoteSelfCarePracticeSession()
+      ])
     if (
       (dashboardResult.status === 'rejected' &&
         dashboardResult.reason instanceof ApiError &&
         dashboardResult.reason.statusCode === 401) ||
       (libraryResult.status === 'rejected' &&
         libraryResult.reason instanceof ApiError &&
-        libraryResult.reason.statusCode === 401)
+        libraryResult.reason.statusCode === 401) ||
+      (practiceSessionResult.status === 'rejected' &&
+        practiceSessionResult.reason instanceof ApiError &&
+        practiceSessionResult.reason.statusCode === 401)
     ) {
       routeToLogin()
       return
@@ -122,6 +286,12 @@ export default function CarePage() {
     }
     if (libraryResult.status === 'fulfilled') {
       setLibrary(libraryResult.value)
+      restoreSavedPractice(
+        libraryResult.value.items,
+        practiceSessionResult.status === 'fulfilled'
+          ? practiceSessionResult.value
+          : undefined
+      )
     } else {
       setError(friendlyError(libraryResult.reason))
     }
@@ -138,7 +308,7 @@ export default function CarePage() {
   })
 
   useDidHide(() => {
-    stopTimer()
+    pauseCurrentPractice()
   })
 
   usePageScroll(({ scrollTop }) => {
@@ -149,12 +319,19 @@ export default function CarePage() {
   })
 
   const openItem = (item: SelfCareItem) => {
-    if (running && activeItem?.content_id !== item.content_id) {
-      stopTimer()
+    const current = sessionRef.current
+    if (current && current.contentId !== item.content_id) {
+      pauseCurrentPractice()
     }
+    activeItemRef.current = item
     setActiveItem(item)
-    setRemainingSeconds(item.duration_seconds)
-    activeDurationRef.current = item.duration_seconds
+    setRestoredPractice(false)
+    completionStartedRef.current = false
+    if (!current || current.contentId !== item.content_id) {
+      updatePracticeSession(
+        createCarePracticeSession(item.content_id, item.duration_seconds)
+      )
+    }
     setTimeout(() => {
       void Taro.pageScrollTo({
         selector: '#active-care-practice',
@@ -163,21 +340,28 @@ export default function CarePage() {
     }, 40)
   }
 
-  const finishPractice = async (completed: boolean) => {
-    if (!activeItem || recordingRef.current) {
+  const finishPractice = async (
+    completed: boolean,
+    latestSession = sessionRef.current
+  ) => {
+    const item = activeItemRef.current
+    if (!item || recordingRef.current) {
       return
     }
     recordingRef.current = true
-    const elapsed = startedAtRef.current
-      ? Math.max(1, Math.floor((Date.now() - startedAtRef.current) / 1000))
-      : 0
     stopTimer()
+    const snapshot =
+      latestSession?.status === 'running'
+        ? tickCarePractice(latestSession)
+        : latestSession || createCarePracticeSession(item.content_id, 0)
+    const pausedSnapshot = pauseCarePractice(snapshot)
+    updatePracticeSession(pausedSnapshot, true, false)
     setRecording(true)
     try {
-      await recordSelfCarePractice(activeItem.content_id, {
+      const recorded = await recordSelfCarePractice(item.content_id, {
         duration_seconds: Math.min(
-          activeDurationRef.current,
-          Math.max(elapsed, completed ? activeDurationRef.current : 0)
+          item.duration_seconds,
+          completed ? item.duration_seconds : snapshot.elapsedSeconds
         ),
         completed,
         helpful: completed ? true : undefined
@@ -186,16 +370,23 @@ export default function CarePage() {
         previous
           ? {
               ...previous,
+              recent_records: [
+                recorded,
+                ...(previous.recent_records || []).filter(
+                  (record) => record.record_id !== recorded.record_id
+                )
+              ].slice(0, 8),
               items: previous.items.map((item) =>
-                item.content_id === activeItem.content_id
+                item.content_id === recorded.content_id
                   ? {
                       ...item,
                       history: {
                         ...item.history,
                         count: item.history.count + 1,
-                        last_at: new Date().toISOString(),
+                        last_at: recorded.created_at,
                         helpful_count:
-                          item.history.helpful_count + (completed ? 1 : 0)
+                          item.history.helpful_count +
+                          (recorded.completed ? 1 : 0)
                       }
                     }
                   : item
@@ -203,51 +394,102 @@ export default function CarePage() {
             }
           : previous
       )
+      setLastSavedRecord(recorded)
+      activeItemRef.current = null
       setActiveItem(null)
-      setRemainingSeconds(0)
+      updatePracticeSession(null, true, false)
+      await syncRemotePracticeSession(null)
       Taro.showToast({
-        title: completed ? '这次练习已记录' : '已记录到你的工具箱',
+        title: '已保存到我的工具箱',
         icon: 'none'
       })
+      setTimeout(() => {
+        void Taro.pageScrollTo({
+          selector: '#care-toolbox',
+          duration: 320
+        })
+      }, 180)
     } catch (practiceError) {
-      Taro.showToast({ title: friendlyError(practiceError), icon: 'none' })
+      void syncRemotePracticeSession(pausedSnapshot)
+      Taro.showToast({
+        title: `记录失败：${friendlyError(practiceError)}`,
+        icon: 'none'
+      })
     } finally {
       recordingRef.current = false
       setRecording(false)
-      startedAtRef.current = 0
     }
   }
 
-  const startPractice = () => {
-    if (!activeItem) {
-      return
-    }
-    if (activeItem.media_type === 'journal') {
-      Taro.switchTab({ url: '/pages/emotion/index' })
-      return
-    }
+  const scheduleTimer = () => {
     stopTimer()
-    setRemainingSeconds(activeItem.duration_seconds)
-    activeDurationRef.current = activeItem.duration_seconds
-    startedAtRef.current = Date.now()
-    deadlineRef.current = startedAtRef.current + activeItem.duration_seconds * 1000
-    completionStartedRef.current = false
-    setRunning(true)
     timerRef.current = setInterval(() => {
-      const seconds = Math.max(
-        0,
-        Math.ceil((deadlineRef.current - Date.now()) / 1000)
-      )
-      setRemainingSeconds(seconds)
-      if (seconds === 0 && !completionStartedRef.current) {
+      const current = sessionRef.current
+      if (!current || current.status !== 'running') {
+        stopTimer()
+        return
+      }
+      const next = tickCarePractice(current)
+      sessionRef.current = next
+      setPracticeSession(next)
+      if (next.remainingSeconds > 0 && next.remainingSeconds % 10 === 0) {
+        void syncRemotePracticeSession(next)
+      }
+      if (next.remainingSeconds === 0 && !completionStartedRef.current) {
         completionStartedRef.current = true
         stopTimer()
-        void finishPractice(true)
+        void finishPractice(true, next)
       }
     }, 1000)
   }
 
+  const togglePractice = () => {
+    const item = activeItemRef.current
+    if (!item) {
+      return
+    }
+    if (item.media_type === 'journal') {
+      Taro.switchTab({ url: '/pages/emotion/index' })
+      return
+    }
+    const storedSession =
+      sessionRef.current ||
+      createCarePracticeSession(item.content_id, item.duration_seconds)
+    if (storedSession.status === 'running') {
+      pauseCurrentPractice()
+      return
+    }
+    const current =
+      storedSession.remainingSeconds <= 0
+        ? createCarePracticeSession(item.content_id, item.duration_seconds)
+        : storedSession
+    completionStartedRef.current = false
+    updatePracticeSession(resumeCarePractice(current))
+    setRestoredPractice(false)
+    scheduleTimer()
+  }
+
+  const resetPractice = () => {
+    const item = activeItemRef.current
+    if (!item) {
+      return
+    }
+    stopTimer()
+    completionStartedRef.current = false
+    const reset = createCarePracticeSession(
+      item.content_id,
+      item.duration_seconds
+    )
+    updatePracticeSession(reset)
+    setRestoredPractice(false)
+    Taro.showToast({
+      title: '已恢复初始时间',
+      icon: 'none'
+    })
+  }
+
   const continueLatest = () => {
+    pauseCurrentPractice()
     if (dashboard?.latest_session?.session_id) {
       setActiveSessionId(dashboard.latest_session.session_id)
     }
@@ -274,6 +516,21 @@ export default function CarePage() {
     dashboard?.emotional_state.journal_mood ||
     dashboard?.emotional_state.emotion ||
     ''
+  const recentRecords = library?.recent_records || []
+  const totalPracticeCount = (library?.items || []).reduce(
+    (total, item) => total + item.history.count,
+    0
+  )
+  const practiceStatusCopy =
+    practiceSession?.status === 'running'
+      ? '倒计时进行中，跟着自己的节奏就好'
+      : remainingSeconds === 0
+        ? '这一轮计时已经结束，可以结束并记录'
+        : restoredPractice
+          ? `已恢复上次进度，停留在 ${formatCountdown(remainingSeconds)}`
+          : practiceSession?.status === 'paused'
+            ? `已暂停在 ${formatCountdown(remainingSeconds)}，下次打开仍会保留`
+            : '准备好后开始，暂停或离开都会保留进度'
 
   return (
     <View className='care-page'>
@@ -320,11 +577,6 @@ export default function CarePage() {
         </View>
       </View>
 
-      <View className='care-section-heading'>
-        <Text className='care-section-heading__title'>此刻需要什么</Text>
-        <Text className='care-section-heading__hint'>点一个开始</Text>
-      </View>
-
       {activeItem && (
         <View id='active-care-practice' className='care-practice'>
           <View className='care-practice__top'>
@@ -337,8 +589,8 @@ export default function CarePage() {
             <Button
               className='care-practice__close'
               onClick={() => {
-                stopTimer()
-                setRemainingSeconds(0)
+                pauseCurrentPractice()
+                activeItemRef.current = null
                 setActiveItem(null)
               }}
             >
@@ -356,35 +608,118 @@ export default function CarePage() {
               </View>
             ))}
           </View>
-          {running && (
+          {activeItem.media_type !== 'journal' && (
             <View className='care-practice__timer'>
-              <Text>{formatDuration(remainingSeconds)}</Text>
-              <Text>跟着你的呼吸，不用赶时间</Text>
+              <Text className='care-practice__time'>
+                {formatCountdown(remainingSeconds)}
+              </Text>
+              <Text className='care-practice__timer-copy'>
+                {practiceStatusCopy}
+              </Text>
+              <View className='care-practice__progress'>
+                <View
+                  className='care-practice__progress-value'
+                  style={{ width: `${progress}%` }}
+                />
+              </View>
             </View>
           )}
-          <View className='care-practice__actions'>
-            <Button
-              className='care-practice__primary'
-              loading={recording}
-              disabled={recording}
-              onClick={
-                activeItem.media_type === 'journal'
-                  ? startPractice
-                  : running
-                    ? () => void finishPractice(false)
-                    : startPractice
-              }
-            >
-              {activeItem.media_type === 'journal'
-                ? '去记录今天'
-                : running
-                  ? '结束并记录'
-                  : '开始练习'}
-            </Button>
+          {activeItem.media_type === 'journal' ? (
+            <View className='care-practice__actions'>
+              <Button
+                className='care-practice__primary'
+                onClick={togglePractice}
+              >
+                去记录今天
+              </Button>
+            </View>
+          ) : (
+            <>
+              <View className='care-practice__actions'>
+                <Button
+                  className='care-practice__primary'
+                  disabled={recording}
+                  onClick={togglePractice}
+                >
+                  {running
+                    ? '暂停'
+                    : remainingSeconds === 0
+                      ? '重新开始'
+                      : practiceSession?.status === 'paused'
+                        ? '继续练习'
+                        : '开始练习'}
+                </Button>
+                <Button
+                  className='care-practice__reset'
+                  disabled={recording}
+                  onClick={resetPractice}
+                >
+                  重新开始
+                </Button>
+                <Button
+                  className='care-practice__finish'
+                  loading={recording}
+                  disabled={recording}
+                  onClick={() => void finishPractice(false)}
+                >
+                  结束并记录
+                </Button>
+              </View>
+              <Text className='care-practice__save-note'>
+                提前结束也会保存本次用时；记录会出现在下方“我的工具箱”。
+              </Text>
+            </>
+          )}
+          <View className='care-practice__chat-row'>
             <Button className='care-practice__chat' onClick={continueLatest}>
               回到聊天
             </Button>
           </View>
+        </View>
+      )}
+
+      <View id='care-toolbox' className='care-section-heading'>
+        <View className='care-section-heading__main'>
+          <Text className='care-section-heading__title'>我的工具箱</Text>
+          <Text className='care-section-heading__copy'>
+            点一个练习开始；每次结束并记录后，都会保存在这里。
+          </Text>
+        </View>
+        <Text className='care-section-heading__hint'>
+          已记录 {totalPracticeCount} 次
+        </Text>
+      </View>
+
+      {recentRecords.length > 0 && (
+        <View className='care-recent'>
+          <View className='care-recent__heading'>
+            <Text className='care-recent__title'>最近记录</Text>
+            <Text className='care-recent__hint'>只显示你自己的练习</Text>
+          </View>
+          {recentRecords.slice(0, 3).map((record) => (
+            <View
+              key={record.record_id}
+              className={`care-recent__item ${
+                lastSavedRecord?.record_id === record.record_id
+                  ? 'care-recent__item--new'
+                  : ''
+              }`}
+            >
+              <View className='care-recent__main'>
+                <Text className='care-recent__name'>
+                  {record.content_title}
+                </Text>
+                <Text className='care-recent__meta'>
+                  {formatDuration(record.duration_seconds)} ·{' '}
+                  {record.completed ? '完成' : '提前结束'} ·{' '}
+                  {formatSessionTime(record.created_at)}
+                </Text>
+              </View>
+              {lastSavedRecord?.record_id === record.record_id && (
+                <Text className='care-recent__badge'>刚刚保存</Text>
+              )}
+            </View>
+          ))}
         </View>
       )}
 

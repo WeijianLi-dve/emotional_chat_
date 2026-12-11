@@ -1232,6 +1232,27 @@ class SelfHelpPracticeRecord(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
 
+class SelfHelpPracticeSession(Base):
+    """Latest resumable self-help timer state for one user."""
+
+    __tablename__ = "self_help_practice_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String(100), unique=True, index=True, nullable=False)
+    content_id = Column(String(100), index=True, nullable=False)
+    total_seconds = Column(Integer, default=0, nullable=False)
+    remaining_seconds = Column(Integer, default=0, nullable=False)
+    elapsed_seconds = Column(Integer, default=0, nullable=False)
+    status = Column(String(20), default="paused", nullable=False)
+    deadline_at = Column(DateTime)
+    updated_at = Column(
+        DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        nullable=False,
+    )
+
+
 class UserAppLockSetting(Base):
     """Per-device-assisted app lock and auto-lock preferences."""
 
