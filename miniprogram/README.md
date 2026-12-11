@@ -15,6 +15,8 @@ HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
 - 未完成回答会保存在本机，重新打开会话后可从断点继续生成并写回完整回答
 - 用户消息和 AI 回答均支持整段复制，富文本内容也支持手动选择
 - AI 回复允许在合适语境使用少量温和表情，严肃痛苦和危机话题保持克制
+- AI 回复、用户问题和记忆正文中的 `http/https` 链接会显示为蓝色，
+  通过小程序 `web-view` 打开
 - 长会话只渲染最近 40 条，滚到顶部前可按游标加载更早消息，活动 DOM 上限为 80 条
 - 聊天、情绪、我的三栏导航和定制图标
 - 情绪趋势、情绪分布、即时文字情绪分析和一分钟呼吸
@@ -22,13 +24,20 @@ HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
 - 十四天情绪潮汐柱状图和本月情绪日历热力图，可点选日期查看当天状态
 - 即时情绪分析复用服务端危机识别，高风险内容优先展示求助资源
 - 情绪一句话可直接带入聊天继续讨论
+- “我的”页展示今天的情绪、记录次数、成长打卡、待回看提醒和最近对话
+- 自助照顾工具箱：呼吸、感官着陆、身体扫描、睡前缓冲、社交连接与情绪记录模板，支持练习计时和完成记录
+- 安心计划：按当前账号保存个人预警信号、可做的应对步骤和安全环境安排，并保留紧急求助入口
 - 继续最近对话和查看成长计划入口
 - 会话记录通过聊天页右上角进入，支持服务端关键词搜索、切换、新建和删除
 - 无痕对话不写入会话、长期记忆或知识库，危机安全识别仍然生效
 - 回答后的轻量反馈
+- AI 回答完成后可立即收藏，也可取消收藏
+- 独立收藏页支持按类型筛选、分页加载、复制内容、回到原对话和取消收藏
+- 对话偏好支持按账号开启或关闭 AI 表情回复，安全风险话题仍保持克制
 - 危机支持面板和紧急资源拨号
 - 独立对话偏好页：陪伴方式、长期记忆开关
-- 独立记忆空间页：最近记忆查看和清除长期记忆
+- 独立记忆空间页：记忆潮汐图、主题统计与筛选、关键词搜索、重要度、
+  确认/被想起状态、长内容展开阅读和清除长期记忆
 - 独立设置页：账号、隐私说明、版本和退出登录
 
 附件、Agent、Skills、Hermes、RAG 管理、情绪报告仪表盘和自动评估不进入
@@ -41,9 +50,12 @@ miniprogram/
   src/pages/chat       聊天主流程
   src/pages/sessions   会话记录二级页面
   src/pages/emotion    情绪趋势、即时分析和呼吸练习
-  src/pages/profile    个人空间入口
+  src/pages/profile    个人空间、今日状态和工具入口
+  src/pages/care       自助照顾工具箱与练习计时
+  src/pages/safety-plan 个人安心计划
   src/pages/preferences 对话偏好
   src/pages/memory     长期记忆管理
+  src/pages/favorites  个人收藏夹
   src/pages/settings   账号、隐私和版本
   src/pages/login      现有心屿账号登录
   src/assets/tabbar    三组选中/未选中图标
@@ -157,10 +169,17 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 - `GET /chat/sessions/{session_id}/history`
 - `DELETE /chat/sessions/{session_id}`
 - `POST /feedback/`
+- `GET /personal/favorites`
+- `POST /personal/favorites/toggle`
 - `GET /memory/users/{user_id}/memories`
 - `DELETE /memory/users/{user_id}/memories`
 - `POST /growth/journal`
 - `GET /growth/journal`
+- `GET /personal/dashboard`
+- `GET /personal/safety-plan`
+- `PUT /personal/safety-plan`
+- `GET /growth/library`
+- `POST /growth/library/{content_id}/practice`
 
 所有用户数据和会话操作仍由后端 JWT 与归属校验保护。
 
@@ -177,6 +196,10 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 - 微信开发者工具默认使用模拟定位；真机首次查询本地天气时会请求位置授权。
   拒绝定位后，应直接在消息中写明城市，例如“成都今天天气”。
 - 首版不提供附件、语音、深度思考、Agent 和 Skills 入口。
+- 当前聊天流支持文字和温和表情，不包含 AI 图片生成能力；模型生成的 Markdown
+  图片也不会绕过微信合法域名限制自动加载。
+- `web-view` 网页需要在小程序后台配置业务域名；个人主体小程序不支持
+  `web-view` 时，页面会提供复制链接的兜底。
 
 ## 发布前检查
 

@@ -169,6 +169,37 @@
     font-size: 22rpx;
     line-height: 1.6;
   }
+
+  &__preview {
+    display: block;
+    margin-top: 10rpx;
+    color: #527069;
+    font-size: 23rpx;
+    letter-spacing: 2rpx;
+  }
+}
+
+.preferences-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 12rpx;
+  padding: 16rpx 20rpx;
+  border: 1rpx solid #ead2ca;
+  border-radius: 18rpx;
+  background: #fff8f5;
+  color: #79584f;
+  font-size: 22rpx;
+
+  &__retry {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #956152;
+    font-size: 22rpx;
+  }
 }
 
 .preferences-footnote {

@@ -476,7 +476,7 @@ const PersonalizationPanel = ({ isOpen, onClose, userId }) => {
     empathy_level: 0.8,
     humor_level: 0.3,
     response_length: 'medium',
-    use_emoji: false,
+    use_emoji: true,
     learning_mode: true,
     safety_level: 'standard'
   });

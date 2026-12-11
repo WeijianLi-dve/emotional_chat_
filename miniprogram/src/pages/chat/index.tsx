@@ -14,9 +14,11 @@ import {
   ApiError,
   currentUser,
   friendlyError,
+  getPersonalFavorites,
   getMe,
   getSessionHistory,
-  submitFeedback
+  submitFeedback,
+  togglePersonalFavorite
 } from '../../services/api'
 import {
   sendChatStream,
@@ -43,6 +45,7 @@ import type {
   PendingReplyDraft
 } from '../../types/api'
 import { createLocalId } from '../../utils/format'
+import { sortHistoryMessages } from '../../utils/history'
 import { requiresCurrentLocation } from '../../utils/locationIntent'
 import './index.scss'
 
@@ -68,12 +71,7 @@ const HISTORY_PAGE_SIZE = 40
 const MAX_RENDERED_MESSAGES = 80
 
 function mapHistoryMessages(messages: HistoryMessage[]): ChatMessage[] {
-  return [...messages]
-    .sort(
-      (left, right) =>
-        new Date(left.timestamp).getTime() -
-        new Date(right.timestamp).getTime()
-    )
+  return sortHistoryMessages(messages)
     .map<ChatMessage>((message) => ({
       id: `history-${message.id}`,
       dbId: message.id,
@@ -107,6 +105,10 @@ export default function ChatPage() {
   const [feedbackSent, setFeedbackSent] = useState<
     Record<string, FeedbackKind>
   >({})
+  const [favoriteMessageIds, setFavoriteMessageIds] = useState<string[]>([])
+  const [favoriteBusyIds, setFavoriteBusyIds] = useState<
+    Record<string, boolean>
+  >({})
   const streamControllerRef = useRef<ChatStreamController | null>(null)
   const locationCacheRef = useRef<{
     coordinates: CurrentCoordinates
@@ -138,6 +140,23 @@ export default function ChatPage() {
     sessionIdRef.current = value
     setSessionId(value)
     setActiveSessionId(value || null)
+  }
+
+  const loadFavoriteMessageIds = async () => {
+    try {
+      const result = await getPersonalFavorites(100)
+      setFavoriteMessageIds(
+        (result.favorites || [])
+          .filter(
+            (item) =>
+              item.resource_type === 'answer' ||
+              item.resource_type === 'message'
+          )
+          .map((item) => item.resource_id)
+      )
+    } catch {
+      // Favorites should never block the primary chat flow.
+    }
   }
 
   const bumpScroll = () => {
@@ -480,6 +499,8 @@ export default function ChatPage() {
         }
       })
 
+    void loadFavoriteMessageIds()
+
     const selected = getActiveSessionId()
     if (selected !== loadedSessionRef.current) {
       if (selected) {
@@ -709,6 +730,8 @@ export default function ChatPage() {
               item.id === assistantMessageId
                 ? {
                     ...item,
+                    dbId:
+                      result.assistant_message_id || item.dbId,
                     streaming: false,
                     error: false,
                     stopped: false,
@@ -963,6 +986,47 @@ export default function ChatPage() {
     }
   }
 
+  const toggleAnswerFavorite = async (message: ChatMessage) => {
+    if (!message.dbId || favoriteBusyIds[message.id]) {
+      if (!message.dbId) {
+        Taro.showToast({ title: '回答保存后才能收藏', icon: 'none' })
+      }
+      return
+    }
+    const resourceId = String(message.dbId)
+    const isFavorite = favoriteMessageIds.includes(resourceId)
+    setFavoriteBusyIds((previous) => ({
+      ...previous,
+      [message.id]: true
+    }))
+    try {
+      const result = await togglePersonalFavorite({
+        resource_type: 'answer',
+        resource_id: resourceId,
+        title: `心屿回答 · ${message.content.trim().slice(0, 60)}`,
+        summary: message.content.trim().slice(0, 500),
+        favorite: !isFavorite
+      })
+      setFavoriteMessageIds((previous) =>
+        result.favorite
+          ? Array.from(new Set([...previous, resourceId]))
+          : previous.filter((item) => item !== resourceId)
+      )
+      Taro.showToast({
+        title: result.favorite ? '回答已收藏' : '已取消收藏',
+        icon: 'none'
+      })
+    } catch (error) {
+      Taro.showToast({ title: friendlyError(error), icon: 'none' })
+    } finally {
+      setFavoriteBusyIds((previous) => {
+        const next = { ...previous }
+        delete next[message.id]
+        return next
+      })
+    }
+  }
+
   const lastAssistantId = [...messages]
     .reverse()
     .find((message) => message.role === 'assistant')?.id
@@ -1132,6 +1196,12 @@ export default function ChatPage() {
                 onFeedback={(kind) =>
                   void submitMessageFeedback(message, kind)
                 }
+                isFavorite={
+                  Boolean(message.dbId) &&
+                  favoriteMessageIds.includes(String(message.dbId))
+                }
+                favoriteBusy={Boolean(favoriteBusyIds[message.id])}
+                onFavorite={() => void toggleAnswerFavorite(message)}
               />
             ))}
             {suggestions.length > 0 && !busy && !historyHasNewer && (

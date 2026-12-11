@@ -7,6 +7,10 @@ export default defineAppConfig({
     'pages/sessions/index',
     'pages/preferences/index',
     'pages/memory/index',
+    'pages/favorites/index',
+    'pages/care/index',
+    'pages/safety-plan/index',
+    'pages/webview/index',
     'pages/settings/index'
   ],
   window: {

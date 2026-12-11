@@ -629,7 +629,7 @@ class UserPersonalization(Base):
     empathy_level = Column(Float, default=0.8)  # 共情程度 (0-1)
     humor_level = Column(Float, default=0.3)  # 幽默程度 (0-1)
     response_length = Column(String(20), default="medium")  # 回复长度: short/medium/long
-    use_emoji = Column(Boolean, default=False)  # 是否使用emoji
+    use_emoji = Column(Boolean, default=True)  # 是否使用温和表情
     
     # 记忆层：长期偏好
     preferred_topics = Column(Text)  # 偏好话题 (JSON数组)

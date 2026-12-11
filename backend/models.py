@@ -294,7 +294,7 @@ class PersonalizationConfig(BaseModel):
     empathy_level: float = 0.8
     humor_level: float = 0.3
     response_length: str = "medium"
-    use_emoji: bool = False
+    use_emoji: bool = True
     
     # 记忆层
     preferred_topics: Optional[List[str]] = None

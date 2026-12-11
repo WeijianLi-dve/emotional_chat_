@@ -1,6 +1,12 @@
 import { Button, Switch, Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { useState } from 'react'
+import {
+  ApiError,
+  friendlyError,
+  getEmojiReplyPreference,
+  updateEmojiReplyPreference
+} from '../../services/api'
 import { getPreferences, getToken, setPreferences } from '../../services/storage'
 import type {
   AppPreferences,
@@ -44,6 +50,30 @@ export default function PreferencesPage() {
   const [preferences, setLocalPreferences] = useState<AppPreferences>(
     getPreferences
   )
+  const [emojiEnabled, setEmojiEnabled] = useState<boolean | null>(null)
+  const [emojiLoading, setEmojiLoading] = useState(true)
+  const [emojiSaving, setEmojiSaving] = useState(false)
+  const [emojiNotice, setEmojiNotice] = useState('')
+
+  const loadEmojiPreference = async () => {
+    if (!getToken()) {
+      Taro.reLaunch({ url: '/pages/login/index' })
+      return
+    }
+    setEmojiLoading(true)
+    setEmojiNotice('')
+    try {
+      setEmojiEnabled(await getEmojiReplyPreference())
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 401) {
+        Taro.reLaunch({ url: '/pages/login/index' })
+        return
+      }
+      setEmojiNotice(friendlyError(error))
+    } finally {
+      setEmojiLoading(false)
+    }
+  }
 
   useDidShow(() => {
     if (!getToken()) {
@@ -51,6 +81,7 @@ export default function PreferencesPage() {
       return
     }
     setLocalPreferences(getPreferences())
+    void loadEmojiPreference()
   })
 
   const update = (patch: Partial<AppPreferences>) => {
@@ -62,6 +93,33 @@ export default function PreferencesPage() {
   const selectMode = (mode: ConversationMode) => {
     update({ conversationMode: mode })
     Taro.showToast({ title: '已保存，下一轮对话生效', icon: 'none' })
+  }
+
+  const updateEmojiPreference = async (enabled: boolean) => {
+    if (emojiSaving || emojiLoading) {
+      return
+    }
+    const previous = emojiEnabled
+    setEmojiEnabled(enabled)
+    setEmojiSaving(true)
+    setEmojiNotice('')
+    try {
+      const saved = await updateEmojiReplyPreference(enabled)
+      setEmojiEnabled(saved)
+      Taro.showToast({
+        title: saved ? '表情回复已开启' : '已改为纯文字回复',
+        icon: 'none'
+      })
+    } catch (error) {
+      setEmojiEnabled(previous)
+      if (error instanceof ApiError && error.statusCode === 401) {
+        Taro.reLaunch({ url: '/pages/login/index' })
+        return
+      }
+      setEmojiNotice(friendlyError(error))
+    } finally {
+      setEmojiSaving(false)
+    }
   }
 
   return (
@@ -102,6 +160,38 @@ export default function PreferencesPage() {
             )
           })}
         </View>
+      </View>
+
+      <View className='preferences-section'>
+        <Text className='preferences-section__label'>表达</Text>
+        <View className='preferences-switch'>
+          <View className='preferences-switch__main'>
+            <Text className='preferences-switch__title'>表情回复</Text>
+            <Text className='preferences-switch__copy'>
+              在轻松语境中自然出现少量表情，让回应更有温度；痛苦或风险话题仍保持克制。
+            </Text>
+            <Text className='preferences-switch__preview'>🌿　☀️　💛</Text>
+          </View>
+          <Switch
+            checked={emojiEnabled === true}
+            disabled={emojiEnabled === null || emojiLoading || emojiSaving}
+            color='#3F7469'
+            onChange={(event) =>
+              void updateEmojiPreference(event.detail.value)
+            }
+          />
+        </View>
+        {emojiNotice && (
+          <View className='preferences-notice'>
+            <Text>{emojiNotice}</Text>
+            <Button
+              className='preferences-notice__retry'
+              onClick={() => void loadEmojiPreference()}
+            >
+              重试
+            </Button>
+          </View>
+        )}
       </View>
 
       <View className='preferences-section'>

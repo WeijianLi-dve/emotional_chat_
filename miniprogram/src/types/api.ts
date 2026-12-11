@@ -89,6 +89,62 @@ export interface EmotionCalendar {
   days: EmotionCalendarDay[]
 }
 
+export interface SafetyPlan {
+  warning_signs: string[]
+  coping_steps: string[]
+  safe_environment: string
+  professional_contacts: Array<Record<string, unknown>>
+  updated_at?: string | null
+}
+
+export interface SafetyPlanPayload {
+  warning_signs: string[]
+  coping_steps: string[]
+  safe_environment: string
+  professional_contacts: Array<Record<string, unknown>>
+}
+
+export interface SelfCarePracticeHistory {
+  count: number
+  last_at?: string | null
+  average_rating?: number | null
+  helpful_count: number
+}
+
+export interface SelfCareItem {
+  content_id: string
+  title: string
+  category: string
+  description: string
+  duration_seconds: number
+  media_type: string
+  instructions: string[]
+  journal_template?: string
+  favorite: boolean
+  history: SelfCarePracticeHistory
+}
+
+export interface SelfCareLibrary {
+  items: SelfCareItem[]
+  categories: string[]
+}
+
+export interface SelfCarePracticePayload {
+  duration_seconds: number
+  completed: boolean
+  helpful?: boolean
+  rating?: number
+  feedback?: string
+}
+
+export interface PersonalizationConfig {
+  use_emoji: boolean
+}
+
+export interface PersonalizationConfigResponse {
+  config: PersonalizationConfig
+}
+
 export interface EmotionAnalysisResult {
   emotion: string
   confidence: number
@@ -177,6 +233,8 @@ export interface SessionList {
 export interface ChatDoneEvent {
   type: 'done'
   session_id: string
+  user_message_id?: number
+  assistant_message_id?: number
   emotion?: string
   emotion_intensity?: number
   suggestions?: string[]
@@ -185,14 +243,52 @@ export interface ChatDoneEvent {
   context?: Record<string, unknown>
 }
 
+export interface FavoriteItem {
+  favorite_id: string
+  resource_type: string
+  resource_id: string
+  title: string
+  summary: string
+  created_at?: string | null
+  session_id?: string
+  message_id?: number
+}
+
+export interface FavoritePage {
+  favorites: FavoriteItem[]
+  next_cursor?: string | null
+  has_more: boolean
+  limit: number
+  total: number
+  type_counts: Record<string, number>
+}
+
+export interface FavoriteTogglePayload {
+  resource_type: string
+  resource_id: string
+  title?: string
+  summary?: string
+  favorite?: boolean
+}
+
 export interface MemoryItem {
   id?: string
   memory_id?: string
   content: string
   summary?: string
+  type?: string
   memory_type?: string
+  emotion?: string | null
+  intensity?: number | null
   importance?: number
+  access_count?: number
   created_at?: string
+  temporal_note?: string | null
+  last_accessed?: string | null
+  user_confirmed?: boolean
+  sensitivity?: string
+  expires_at?: string | null
+  is_expired?: boolean
 }
 
 export interface MoodJournalEntry {

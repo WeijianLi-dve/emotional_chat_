@@ -167,6 +167,103 @@
   }
 }
 
+.profile-today {
+  margin-top: 18rpx;
+  padding: 25rpx;
+  border-radius: 30rpx;
+  background:
+    radial-gradient(circle at 100% 0, rgba(224, 189, 125, 0.2), transparent 38%),
+    #2f655b;
+  color: #f6fbf8;
+  box-shadow: 0 16rpx 40rpx rgba(39, 85, 75, 0.15);
+
+  &__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18rpx;
+  }
+
+  &__label {
+    display: block;
+    color: rgba(246, 251, 248, 0.78);
+    font-size: 20rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 8rpx;
+    color: #fffdf8;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 32rpx;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  &__dot {
+    flex: none;
+    width: 14rpx;
+    height: 14rpx;
+    margin-top: 8rpx;
+    border-radius: 50%;
+    background: #dfb66d;
+    box-shadow: 0 0 0 8rpx rgba(223, 182, 109, 0.12);
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: rgba(246, 251, 248, 0.76);
+    font-size: 22rpx;
+    line-height: 1.6;
+  }
+
+  &__stats {
+    display: flex;
+    gap: 30rpx;
+    margin-top: 22rpx;
+    padding-top: 18rpx;
+    border-top: 1rpx solid rgba(255, 255, 255, 0.12);
+
+    view {
+      text {
+        display: block;
+
+        &:first-child {
+          color: #fffdf8;
+          font-family: 'Songti SC', 'STSong', serif;
+          font-size: 34rpx;
+          font-weight: 600;
+        }
+
+        &:last-child {
+          margin-top: 3rpx;
+          color: rgba(246, 251, 248, 0.72);
+          font-size: 20rpx;
+        }
+      }
+    }
+  }
+
+  &__actions {
+    display: flex;
+    gap: 10rpx;
+    margin-top: 18rpx;
+  }
+
+  &__action {
+    flex: 1;
+    margin: 0;
+    padding: 0;
+    border: 1rpx solid rgba(255, 255, 255, 0.18);
+    border-radius: 16rpx;
+    background: rgba(255, 255, 255, 0.1);
+    color: #f6fbf8;
+    font-size: 21rpx;
+    line-height: 58rpx;
+  }
+}
+
 .profile-section-heading {
   display: flex;
   align-items: baseline;
@@ -326,6 +423,85 @@
   background: rgba(255, 255, 255, 0.66);
 }
 
+.profile-care {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  width: 100%;
+  margin: 22rpx 0 0;
+  padding: 22rpx;
+  border: 1rpx solid #d5e4de;
+  border-radius: 26rpx;
+  background:
+    linear-gradient(145deg, rgba(249, 252, 250, 0.96), rgba(227, 240, 234, 0.88));
+  color: #294a43;
+  text-align: left;
+  box-shadow: 0 12rpx 30rpx rgba(48, 83, 75, 0.055);
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
+
+  &--pressed {
+    transform: translateY(2rpx) scale(0.985);
+    box-shadow: none;
+  }
+
+  &__orb {
+    position: relative;
+    flex: none;
+    width: 62rpx;
+    height: 62rpx;
+    border-radius: 50%;
+    background: #dfeee8;
+
+    view {
+      position: absolute;
+      inset: 15rpx;
+      border: 2rpx solid #5f8d81;
+      border-radius: 50%;
+
+      &:last-child {
+        inset: 25rpx;
+        border: 0;
+        background: #3f7469;
+      }
+    }
+  }
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__eyebrow {
+    display: block;
+    color: #789087;
+    font-size: 20rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 4rpx;
+    color: #274b43;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 29rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 6rpx;
+    color: #7c918a;
+    font-size: 20rpx;
+  }
+
+  &__arrow {
+    flex: none;
+    color: #6e8b82;
+    font-size: 36rpx;
+  }
+}
+
 .profile-menu {
   display: flex;
   align-items: center;
@@ -358,6 +534,42 @@
       border: 3rpx solid #4f796e;
       border-radius: 5rpx 5rpx 12rpx 12rpx;
       box-sizing: border-box;
+    }
+
+    &--safety {
+      background: #f1e9dd;
+
+      view {
+        width: 28rpx;
+        height: 20rpx;
+        background:
+          radial-gradient(circle at 50% 100%, #8a6757 0 28%, transparent 30%),
+          linear-gradient(145deg, transparent 46%, #8a6757 47% 56%, transparent 57%);
+      }
+    }
+
+    &--favorite {
+      background: #e4edf5;
+
+      view {
+        position: relative;
+        width: 24rpx;
+        height: 30rpx;
+        border-radius: 5rpx 5rpx 2rpx 2rpx;
+        background: #557ca2;
+
+        &::after {
+          position: absolute;
+          bottom: -1rpx;
+          left: 50%;
+          width: 16rpx;
+          height: 16rpx;
+          border-radius: 2rpx;
+          background: #e4edf5;
+          content: '';
+          transform: translateX(-50%) rotate(45deg);
+        }
+      }
     }
   }
 

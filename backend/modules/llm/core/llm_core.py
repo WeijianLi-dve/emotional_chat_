@@ -327,7 +327,7 @@ class SimpleEmotionalChatEngine:
         emotion = emotion_data.get("emotion", "neutral")
         suggestions = emotion_data.get("suggestions", [])
 
-        # 基于情感类型提供合适的回应（符合心屿Prompt：3-4句话，不使用表情符号）
+        # 基于情感类型提供合适的回应，表情由用户个性化偏好和安全语境决定
         fallback_responses = {
             "happy": [
                 "听起来你心情很好。你的快乐让我也感到温暖。有什么特别的事情想要分享吗？",

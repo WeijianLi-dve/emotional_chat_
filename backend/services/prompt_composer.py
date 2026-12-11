@@ -162,9 +162,16 @@ class PromptComposer:
         
         # Emoji使用
         if use_emoji:
-            prompt += "\n可以适当使用emoji来增强表达。"
+            prompt += (
+                "\n可以在轻松、日常的语境中自然使用 0-1 个温和表情，"
+                "根据语义选择，不要每条固定使用同一个表情，也不要连续堆叠。"
+                "用户处于强烈痛苦、风险、医疗安全或其他严肃话题时不使用表情。"
+            )
         else:
-            prompt += "\n不使用emoji，保持纯文字表达。"
+            prompt += (
+                "\n不使用emoji，保持纯文字表达；"
+                "该用户偏好优先于基础角色中的表情许可。"
+            )
         
         return prompt
     
@@ -464,7 +471,7 @@ if __name__ == "__main__":
         "empathy_level": 0.8,
         "humor_level": 0.3,
         "response_length": "medium",
-        "use_emoji": False,
+        "use_emoji": True,
         "preferred_topics": ["心理健康", "个人成长"],
         "avoided_topics": ["政治", "暴力"],
         "core_principles": ["永不评判", "倾听优先"],

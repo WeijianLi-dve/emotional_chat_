@@ -8,15 +8,25 @@ import {
   ApiError,
   currentUser,
   friendlyError,
-  getMe
+  getMe,
+  getPersonalDashboard,
+  getSafetyPlan
 } from '../../services/api'
 import {
   clearAuth,
   getPreferences,
-  getToken
+  getToken,
+  setActiveSessionId
 } from '../../services/storage'
-import type { AuthUser, AppPreferences } from '../../types/api'
-import { conversationModeLabel } from '../../utils/format'
+import type {
+  AuthUser,
+  AppPreferences,
+  EmotionDashboard
+} from '../../types/api'
+import {
+  conversationModeLabel,
+  emotionLabel
+} from '../../utils/format'
 import './index.scss'
 
 export default function ProfilePage() {
@@ -24,6 +34,8 @@ export default function ProfilePage() {
   const [preferences, setLocalPreferences] = useState<AppPreferences>(
     getPreferences
   )
+  const [dashboard, setDashboard] = useState<EmotionDashboard | null>(null)
+  const [safetyReady, setSafetyReady] = useState(false)
   const [notice, setNotice] = useState('')
 
   const routeToLogin = () => {
@@ -37,18 +49,45 @@ export default function ProfilePage() {
       return
     }
     setLocalPreferences(getPreferences())
-    try {
-      setUser(await getMe())
-      setNotice('')
-    } catch (error) {
-      if (error instanceof ApiError && error.statusCode === 401) {
-        routeToLogin()
-        return
-      }
-      setNotice(friendlyError(error))
-    } finally {
-      Taro.stopPullDownRefresh()
+    const [userResult, dashboardResult, safetyResult] = await Promise.allSettled([
+      getMe(),
+      getPersonalDashboard(),
+      getSafetyPlan()
+    ])
+    const unauthorized = [userResult, dashboardResult, safetyResult].some(
+      (result) =>
+        result.status === 'rejected' &&
+        result.reason instanceof ApiError &&
+        result.reason.statusCode === 401
+    )
+    if (unauthorized) {
+      routeToLogin()
+      return
     }
+    if (userResult.status === 'fulfilled') {
+      setUser(userResult.value)
+      const secondaryError =
+        dashboardResult.status === 'rejected'
+          ? dashboardResult.reason
+          : safetyResult.status === 'rejected'
+            ? safetyResult.reason
+            : null
+      setNotice(secondaryError ? friendlyError(secondaryError) : '')
+    } else {
+      setNotice(friendlyError(userResult.reason))
+    }
+    if (dashboardResult.status === 'fulfilled') {
+      setDashboard(dashboardResult.value)
+    }
+    if (safetyResult.status === 'fulfilled') {
+      const plan = safetyResult.value
+      setSafetyReady(
+        plan.warning_signs.length > 0 ||
+          plan.coping_steps.length > 0 ||
+          Boolean(plan.safe_environment)
+      )
+    }
+    Taro.stopPullDownRefresh()
   }
 
   useDidShow(() => {
@@ -60,6 +99,17 @@ export default function ProfilePage() {
   })
 
   const initial = (user?.username || '心').slice(0, 1)
+  const currentEmotion =
+    dashboard?.emotional_state.journal_mood ||
+    dashboard?.emotional_state.emotion ||
+    ''
+
+  const continueLatest = () => {
+    if (dashboard?.latest_session?.session_id) {
+      setActiveSessionId(dashboard.latest_session.session_id)
+    }
+    Taro.switchTab({ url: '/pages/chat/index' })
+  }
 
   return (
     <View className='profile-page'>
@@ -101,6 +151,56 @@ export default function ProfilePage() {
           </Button>
         </View>
       )}
+
+      <View className='profile-today'>
+        <View className='profile-today__heading'>
+          <View>
+            <Text className='profile-today__label'>今天，先看见自己</Text>
+            <Text className='profile-today__title'>
+              {!dashboard
+                ? '今天的记录还没加载出来'
+                : currentEmotion
+                  ? `此刻更接近「${emotionLabel(currentEmotion) || currentEmotion}」`
+                  : '还没有留下今天的感受'}
+            </Text>
+          </View>
+          <View className='profile-today__dot' />
+        </View>
+        <Text className='profile-today__copy'>
+          {!dashboard
+            ? '稍后下拉刷新，或先继续一次聊天。'
+            : dashboard.latest_session?.title
+              ? `上次聊到：${dashboard.latest_session.title}`
+              : '可以从一次简单记录，或一句想说的话开始。'}
+        </Text>
+        <View className='profile-today__stats'>
+          <View>
+            <Text>
+              {dashboard ? dashboard.emotional_state.journal_count || 0 : '—'}
+            </Text>
+            <Text>今日记录</Text>
+          </View>
+          <View>
+            <Text>{dashboard ? dashboard.today.checkins : '—'}</Text>
+            <Text>今日小步</Text>
+          </View>
+          <View>
+            <Text>{dashboard ? dashboard.today.due_reminders : '—'}</Text>
+            <Text>待回看</Text>
+          </View>
+        </View>
+        <View className='profile-today__actions'>
+          <Button
+            className='profile-today__action'
+            onClick={() => Taro.switchTab({ url: '/pages/emotion/index' })}
+          >
+            记下此刻
+          </Button>
+          <Button className='profile-today__action' onClick={continueLatest}>
+            继续陪聊
+          </Button>
+        </View>
+      </View>
 
       <View className='profile-section-heading'>
         <Text className='profile-section-heading__title'>我的空间</Text>
@@ -151,7 +251,60 @@ export default function ProfilePage() {
         </Button>
       </View>
 
+      <Button
+        className='profile-care'
+        hoverClass='profile-care--pressed'
+        onClick={() => Taro.navigateTo({ url: '/pages/care/index' })}
+      >
+        <View className='profile-care__orb'>
+          <View />
+          <View />
+        </View>
+        <View className='profile-care__main'>
+          <Text className='profile-care__eyebrow'>自助照顾</Text>
+          <Text className='profile-care__title'>此刻需要什么，就先用哪一个</Text>
+          <Text className='profile-care__copy'>
+            呼吸、着陆、睡前缓冲和身体舒展
+          </Text>
+        </View>
+        <Text className='profile-care__arrow'>›</Text>
+      </Button>
+
       <View className='profile-panel'>
+        <Button
+          className='profile-menu'
+          hoverClass='profile-menu--pressed'
+          onClick={() => Taro.navigateTo({ url: '/pages/favorites/index' })}
+        >
+          <View className='profile-menu__mark profile-menu__mark--favorite'>
+            <View />
+          </View>
+          <View className='profile-menu__main'>
+            <Text className='profile-menu__title'>我的收藏</Text>
+            <Text className='profile-menu__copy'>
+              再次查看对你真正有帮助的回答
+            </Text>
+          </View>
+          <Text className='profile-menu__arrow'>›</Text>
+        </Button>
+        <Button
+          className='profile-menu'
+          hoverClass='profile-menu--pressed'
+          onClick={() => Taro.navigateTo({ url: '/pages/safety-plan/index' })}
+        >
+          <View className='profile-menu__mark profile-menu__mark--safety'>
+            <View />
+          </View>
+          <View className='profile-menu__main'>
+            <Text className='profile-menu__title'>安心计划</Text>
+            <Text className='profile-menu__copy'>
+              {safetyReady
+                ? '已经写下你的信号与应对步骤'
+                : '提前写下难熬时可以做什么'}
+            </Text>
+          </View>
+          <Text className='profile-menu__arrow'>›</Text>
+        </Button>
         <Button
           className='profile-menu'
           hoverClass='profile-menu--pressed'

@@ -1,0 +1,36 @@
+.webview-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 60rpx;
+  background: #eff5f2;
+  box-sizing: border-box;
+  text-align: center;
+
+  &__title {
+    color: #284e46;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 36rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    margin-top: 14rpx;
+    color: #5f766f;
+    font-size: 24rpx;
+    line-height: 1.7;
+  }
+
+  &__copy-button {
+    width: 190rpx;
+    margin: 24rpx auto 0;
+    padding: 0;
+    border-radius: 999rpx;
+    background: #2f655b;
+    color: #f8fcfa;
+    font-size: 23rpx;
+    line-height: 62rpx;
+  }
+}

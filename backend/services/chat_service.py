@@ -1008,7 +1008,7 @@ class ChatService:
             "model_strategy": request.model_strategy,
             "incognito": False,
         }
-        await self._persist_stream_turn(
+        persisted_ids = await self._persist_stream_turn(
             session_id=session_id,
             user_id=user_id,
             message=message,
@@ -1080,6 +1080,8 @@ class ChatService:
         yield {
             "type": "done",
             "session_id": session_id,
+            "user_message_id": persisted_ids["user_message_id"],
+            "assistant_message_id": persisted_ids["assistant_message_id"],
             "emotion": emotion,
             "suggestions": suggestions,
             "quick_replies": self._quick_replies_for_emotion(
@@ -1407,7 +1409,7 @@ class ChatService:
         emotion: str,
         emotion_intensity: float,
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> None:
+    ) -> Dict[str, int]:
         with DatabaseManager() as db:
             session = (
                 db.db.query(ChatSession)
@@ -1418,7 +1420,7 @@ class ChatService:
                 db.create_session(session_id, user_id)
             elif session.user_id != user_id:
                 raise PermissionError("session does not belong to this user")
-            db.save_message(
+            user_message = db.save_message(
                 session_id=session_id,
                 user_id=user_id,
                 role="user",
@@ -1426,7 +1428,7 @@ class ChatService:
                 emotion=emotion,
                 emotion_intensity=emotion_intensity,
             )
-            db.save_message(
+            assistant_message = db.save_message(
                 session_id=session_id,
                 user_id=user_id,
                 role="assistant",
@@ -1434,6 +1436,10 @@ class ChatService:
                 emotion=emotion,
                 metadata=metadata,
             )
+            return {
+                "user_message_id": int(user_message.id),
+                "assistant_message_id": int(assistant_message.id),
+            }
 
     @staticmethod
     async def _text_chunks(text: str, size: int = 18) -> AsyncIterator[str]:

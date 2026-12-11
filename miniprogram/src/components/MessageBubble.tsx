@@ -1,8 +1,11 @@
 import { Button, RichText, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { useState } from 'react'
 import type { ChatMessage } from '../types/api'
 import { emotionLabel } from '../utils/format'
+import { containsExternalLink } from '../utils/links'
 import { markdownToRichText } from '../utils/markdown'
+import ExternalLinkText from './ExternalLinkText'
 import './MessageBubble.scss'
 
 interface MessageBubbleProps {
@@ -15,6 +18,9 @@ interface MessageBubbleProps {
   onRetry?: () => void
   canResume?: boolean
   onResume?: () => void
+  isFavorite?: boolean
+  favoriteBusy?: boolean
+  onFavorite?: () => void
 }
 
 export default function MessageBubble({
@@ -26,8 +32,13 @@ export default function MessageBubble({
   canRetry = false,
   onRetry,
   canResume = false,
-  onResume
+  onResume,
+  isFavorite = false,
+  favoriteBusy = false,
+  onFavorite
 }: MessageBubbleProps) {
+  const [actionsOpen, setActionsOpen] = useState(false)
+
   const copyContent = async () => {
     const text = message.content.trim()
     if (!text) {
@@ -35,27 +46,51 @@ export default function MessageBubble({
     }
     try {
       await Taro.setClipboardData({ data: text })
+      setActionsOpen(false)
     } catch {
       Taro.showToast({ title: '复制失败，请长按文字选择', icon: 'none' })
     }
   }
+
+  const hasExternalLink = containsExternalLink(message.content)
 
   if (message.role === 'user') {
     return (
       <View id={id} className='message message--user'>
         <View className='message__user-block'>
           <View className='message__user-bubble'>
-            <Text userSelect className='message__user-text'>
-              {message.content}
-            </Text>
+            <ExternalLinkText
+              text={message.content}
+              className='message__user-text'
+              linkClassName='message__link message__link--user'
+            />
           </View>
           {message.content.trim() && (
-            <View className='message__user-tools'>
+            <View
+              className={`message__actions message__actions--user ${
+                actionsOpen ? 'message__actions--open' : ''
+              }`}
+            >
+              <View className='message__action-tray'>
+                <Button
+                  className='message__copy message__copy--light'
+                  onClick={() => void copyContent()}
+                >
+                  复制
+                </Button>
+              </View>
               <Button
-                className='message__copy message__copy--light'
-                onClick={() => void copyContent()}
+                className={`message__more ${
+                  actionsOpen ? 'message__more--open' : ''
+                }`}
+                ariaLabel={actionsOpen ? '收起消息操作' : '展开消息操作'}
+                onClick={() => setActionsOpen((current) => !current)}
               >
-                复制
+                <View className='message__more-icon'>
+                  <View />
+                  <View />
+                  <View />
+                </View>
               </Button>
             </View>
           )}
@@ -95,6 +130,12 @@ export default function MessageBubble({
             <View />
             <View />
           </View>
+        ) : hasExternalLink ? (
+          <ExternalLinkText
+            text={message.content}
+            className='message__rich-text message__link-text'
+            linkClassName='message__link'
+          />
         ) : (
           <RichText
             nodes={markdownToRichText(message.content)}
@@ -121,14 +162,45 @@ export default function MessageBubble({
         )}
       </View>
       {(message.content.trim() || showRetry || showContinue) && (
-        <View className='message__actions'>
+        <View
+          className={`message__actions ${
+            actionsOpen ? 'message__actions--open' : ''
+          }`}
+        >
           {message.content.trim() && (
             <Button
-              className='message__copy'
-              onClick={() => void copyContent()}
+              className={`message__more ${
+                actionsOpen ? 'message__more--open' : ''
+              }`}
+              ariaLabel={actionsOpen ? '收起消息操作' : '展开消息操作'}
+              onClick={() => setActionsOpen((current) => !current)}
             >
-              复制回答
+              <View className='message__more-icon'>
+                <View />
+                <View />
+                <View />
+              </View>
             </Button>
+          )}
+          {message.content.trim() && (
+            <View className='message__action-tray'>
+              <Button
+                className={`message__favorite ${
+                  isFavorite ? 'message__favorite--active' : ''
+                }`}
+                loading={favoriteBusy}
+                disabled={!message.dbId || favoriteBusy}
+                onClick={onFavorite}
+              >
+                {isFavorite ? '已收藏' : '收藏'}
+              </Button>
+              <Button
+                className='message__copy'
+                onClick={() => void copyContent()}
+              >
+                复制回答
+              </Button>
+            </View>
           )}
           {showContinue && (
             <Button

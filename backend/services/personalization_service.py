@@ -108,7 +108,7 @@ class PersonalizationService:
             "empathy_level": 0.8,
             "humor_level": 0.3,
             "response_length": "medium",
-            "use_emoji": False,
+            "use_emoji": True,
             "preferred_topics": [],
             "avoided_topics": [],
             "communication_preferences": {},

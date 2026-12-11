@@ -3,6 +3,13 @@ import { markdownToRichText } from '../src/utils/markdown'
 import { SseLineParser } from '../src/utils/sse'
 import { Utf8StreamDecoder } from '../src/utils/utf8'
 import { requiresCurrentLocation } from '../src/utils/locationIntent'
+import { sortHistoryMessages } from '../src/utils/history'
+import { memoryDisplayText, memorySearchText } from '../src/utils/memory'
+import {
+  containsExternalLink,
+  normalizeExternalUrl,
+  splitLinkText
+} from '../src/utils/links'
 
 function encode(value: string): Uint8Array {
   return new TextEncoder().encode(value)
@@ -60,5 +67,37 @@ assert.equal(
 assert.equal(requiresCurrentLocation('我这里今天天气怎么样'), true)
 assert.equal(requiresCurrentLocation('成都今天天气怎么样'), false)
 assert.equal(requiresCurrentLocation('宜宾市天气怎么样'), false)
+
+const equalTimestamp = '2026-12-11T02:52:11.000Z'
+const sortedHistory = sortHistoryMessages([
+  { id: 12, role: 'assistant', timestamp: equalTimestamp },
+  { id: 11, role: 'user', timestamp: equalTimestamp }
+])
+assert.deepEqual(
+  sortedHistory.map((message) => message.role),
+  ['user', 'assistant']
+)
+
+const memory = {
+  content: '完整内容：这是一段很长的记忆原文。',
+  summary: '人际关系：简短摘要 ...',
+  emotion: 'calm'
+}
+assert.equal(memoryDisplayText(memory, false), memory.summary)
+assert.equal(memoryDisplayText(memory, true), memory.content)
+assert.ok(memorySearchText(memory).includes('很长的记忆原文'))
+
+const linkedText = splitLinkText(
+  '查看 [新闻](https://example.com/article)，或访问 https://example.com/plain。'
+)
+assert.deepEqual(
+  linkedText.filter((segment) => segment.url),
+  [
+    { text: '新闻', url: 'https://example.com/article' },
+    { text: 'https://example.com/plain', url: 'https://example.com/plain' }
+  ]
+)
+assert.equal(containsExternalLink('没有链接的回答'), false)
+assert.equal(normalizeExternalUrl('javascript:alert(1)'), null)
 
 console.log('parser tests passed')

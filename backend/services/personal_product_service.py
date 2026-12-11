@@ -839,7 +839,9 @@ class PersonalProductService:
                 .order_by(UserContentFavorite.created_at.desc())
                 .all()
             )
-            return [self._serialize_favorite(row) for row in rows]
+            return [
+                self._serialize_favorite(row, db=db.db) for row in rows
+            ]
 
     def list_favorites_page(
         self,
@@ -884,7 +886,8 @@ class PersonalProductService:
             )
             return {
                 "favorites": [
-                    self._serialize_favorite(row) for row in page_rows
+                    self._serialize_favorite(row, db=db.db)
+                    for row in page_rows
                 ],
                 "next_cursor": next_cursor,
                 "has_more": has_more,
@@ -894,8 +897,11 @@ class PersonalProductService:
             }
 
     @staticmethod
-    def _serialize_favorite(row: UserContentFavorite) -> Dict[str, Any]:
-        return {
+    def _serialize_favorite(
+        row: UserContentFavorite,
+        db=None,
+    ) -> Dict[str, Any]:
+        result = {
             "favorite_id": row.favorite_id,
             "resource_type": row.resource_type,
             "resource_id": row.resource_id,
@@ -905,6 +911,27 @@ class PersonalProductService:
             if row.created_at
             else None,
         }
+        if (
+            db is not None
+            and row.resource_type in {"answer", "message"}
+        ):
+            try:
+                message_id = int(row.resource_id)
+            except (TypeError, ValueError):
+                message_id = None
+            if message_id is not None:
+                message = (
+                    db.query(ChatMessage.id, ChatMessage.session_id)
+                    .filter(
+                        ChatMessage.id == message_id,
+                        ChatMessage.user_id == row.user_id,
+                    )
+                    .first()
+                )
+                if message:
+                    result["session_id"] = message.session_id
+                    result["message_id"] = message.id
+        return result
 
     @staticmethod
     def _encode_favorite_cursor(row_id: int) -> str:

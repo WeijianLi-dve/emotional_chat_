@@ -1636,6 +1636,11 @@ Content-Type: application/json
 `communication_preferences` 用于保存首次使用引导中的称呼、交流边界和长期记忆权限。
 更新成功后会清理该用户的个性化 Prompt 进程内缓存，使新设置从下一次聊天开始生效。
 
+`use_emoji` 默认开启。开启后仅允许在轻松日常语境中使用少量温和表情，
+并避免每条回复重复同一个表情；强烈痛苦、风险、医疗安全和其他严肃话题
+不使用表情。关闭后保持纯文字回复。该偏好应用于 Web 和微信小程序，
+但不会覆盖危机识别、安全边界和紧急求助规则。
+
 ### 15.4 应用角色模板
 
 应用角色模板到用户配置。
@@ -2233,6 +2238,10 @@ GET   /chat/sessions/{session_id}/export?format=markdown
 快捷输入。小程序等客户端应使用 `quick_replies` 展示快捷回复；该字段只包含
 用户第一人称可发送的话，不包含“今天感觉怎么样”等 AI 口吻的反问句。
 
+正常持久化的流式回复完成时，`done` 还会返回 `user_message_id` 和
+`assistant_message_id`。客户端可立即绑定数据库消息 ID，用于收藏、反馈和后续操作，
+无需等待重新加载会话历史。
+
 `GET /chat/sessions/{session_id}/history` 使用消息 ID 游标分页：
 
 | 查询参数 | 说明 |
@@ -2355,6 +2364,7 @@ POST /personal/favorites/toggle
 收藏列表使用按收藏记录 ID 倒序的游标分页。`limit` 默认 24、最大 100；
 首次请求不传 `cursor`，后续将上一页返回的 `next_cursor` 原样传回。响应中的
 `total` 和 `type_counts` 是当前用户全部收藏的真实聚合值，不受当前页限制：
+回答或消息类型收藏还会返回 `session_id` 与 `message_id`，客户端可据此回到原对话。
 
 ```json
 {
@@ -2375,6 +2385,8 @@ POST /personal/favorites/toggle
 从消息、记忆、计划和练习原位置同步收藏状态。
 
 `resource_type=message` 用于会话书签；后端会校验消息属于当前登录用户。
+`answer` 和 `message` 类型在读取收藏列表时会附带原消息所属会话，便于移动端
+从收藏夹直接返回对话上下文。
 连续性提醒支持传入 `{ "forever": true }` 永久关闭某个记忆来源的提醒，或通过
 `snooze` 接口传入 `{ "hours": 24 }` 安排稍后提醒。
 

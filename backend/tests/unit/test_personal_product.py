@@ -8,6 +8,8 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.database import (
     Base,
+    ChatMessage,
+    ChatSession,
     ContinuityPromptDismissal,
     MemoryItem,
 )
@@ -147,6 +149,41 @@ def test_favorite_page_rejects_invalid_cursor(personal_service):
 
     with pytest.raises(ValueError, match="分页游标无效"):
         service.list_favorites_page("alice", limit=24, cursor="not-a-cursor")
+
+
+def test_answer_favorite_returns_its_source_session(personal_service):
+    service, session_factory = personal_service
+    with session_factory() as db:
+        db.add(
+            ChatSession(
+                session_id="session-alice",
+                user_id="alice",
+                title="一段对话",
+            )
+        )
+        message = ChatMessage(
+            session_id="session-alice",
+            user_id="alice",
+            role="assistant",
+            content="一段值得再次查看的回答",
+        )
+        db.add(message)
+        db.commit()
+        db.refresh(message)
+        message_id = message.id
+
+    service.toggle_favorite(
+        "alice",
+        resource_type="answer",
+        resource_id=str(message_id),
+        title="收藏回答",
+        summary="回答摘要",
+        favorite=True,
+    )
+
+    favorite = service.list_favorites_page("alice")["favorites"][0]
+    assert favorite["session_id"] == "session-alice"
+    assert favorite["message_id"] == message_id
 
 
 def test_app_lock_requires_current_pin_for_changes(personal_service):

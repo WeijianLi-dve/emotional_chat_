@@ -6,11 +6,18 @@ import type {
   EmotionAnalysisResult,
   EmotionDashboard,
   EmotionTrend,
+  FavoritePage,
+  FavoriteTogglePayload,
   FeedbackPayload,
   MemoryItem,
   MoodJournalEntry,
   MoodJournalList,
   MoodJournalPayload,
+  PersonalizationConfigResponse,
+  SafetyPlan,
+  SafetyPlanPayload,
+  SelfCareLibrary,
+  SelfCarePracticePayload,
   SessionHistory,
   SessionList
 } from '../types/api'
@@ -204,6 +211,30 @@ export async function submitFeedback(
   })
 }
 
+export async function getPersonalFavorites(
+  limit = 24,
+  cursor?: string
+): Promise<FavoritePage> {
+  const cursorQuery = cursor
+    ? `&cursor=${encodeURIComponent(cursor)}`
+    : ''
+  return request<FavoritePage>(
+    `/personal/favorites?limit=${Math.max(
+      1,
+      Math.min(limit, 100)
+    )}${cursorQuery}`
+  )
+}
+
+export async function togglePersonalFavorite(
+  payload: FavoriteTogglePayload
+): Promise<{ favorite: boolean }> {
+  return request<{ favorite: boolean }>('/personal/favorites/toggle', {
+    method: 'POST',
+    data: payload
+  })
+}
+
 export async function getMemories(limit = 5): Promise<MemoryItem[]> {
   const user = getStoredUser()
   if (!user) {
@@ -228,6 +259,64 @@ export async function clearMemories(): Promise<void> {
 
 export async function getPersonalDashboard(): Promise<EmotionDashboard> {
   return request<EmotionDashboard>('/personal/dashboard')
+}
+
+export async function getSafetyPlan(): Promise<SafetyPlan> {
+  return request<SafetyPlan>('/personal/safety-plan')
+}
+
+export async function saveSafetyPlan(
+  payload: SafetyPlanPayload
+): Promise<SafetyPlan> {
+  return request<SafetyPlan>('/personal/safety-plan', {
+    method: 'PUT',
+    data: payload
+  })
+}
+
+export async function getSelfCareLibrary(): Promise<SelfCareLibrary> {
+  return request<SelfCareLibrary>('/growth/library')
+}
+
+export async function recordSelfCarePractice(
+  contentId: string,
+  payload: SelfCarePracticePayload
+): Promise<unknown> {
+  return request(
+    `/growth/library/${encodeURIComponent(contentId)}/practice`,
+    {
+      method: 'POST',
+      data: payload
+    }
+  )
+}
+
+export async function getEmojiReplyPreference(): Promise<boolean> {
+  const user = getStoredUser()
+  if (!user) {
+    throw new ApiError('请先登录', 401)
+  }
+  const result = await request<PersonalizationConfigResponse>(
+    `/api/personalization/config/${encodeURIComponent(user.user_id)}`
+  )
+  return Boolean(result.config?.use_emoji)
+}
+
+export async function updateEmojiReplyPreference(
+  enabled: boolean
+): Promise<boolean> {
+  const user = getStoredUser()
+  if (!user) {
+    throw new ApiError('请先登录', 401)
+  }
+  const result = await request<PersonalizationConfigResponse>(
+    `/api/personalization/config/${encodeURIComponent(user.user_id)}`,
+    {
+      method: 'POST',
+      data: { use_emoji: enabled }
+    }
+  )
+  return Boolean(result.config?.use_emoji)
 }
 
 export async function getEmotionTrend(window = 20): Promise<EmotionTrend> {

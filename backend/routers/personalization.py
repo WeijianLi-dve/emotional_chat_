@@ -130,7 +130,7 @@ async def get_user_config(user_id: str, db: Session = Depends(get_db)):
                     "empathy_level": 0.8,
                     "humor_level": 0.3,
                     "response_length": "medium",
-                    "use_emoji": False,
+                    "use_emoji": True,
                     "learning_mode": True,
                     "safety_level": "standard",
                     "context_window": 10,
@@ -250,7 +250,11 @@ async def create_or_update_config(
                 "empathy_level": update_data.empathy_level if update_data.empathy_level is not None else 0.8,
                 "humor_level": update_data.humor_level if update_data.humor_level is not None else 0.3,
                 "response_length": update_data.response_length or "medium",
-                "use_emoji": update_data.use_emoji if update_data.use_emoji is not None else False,
+                "use_emoji": (
+                    update_data.use_emoji
+                    if update_data.use_emoji is not None
+                    else True
+                ),
                 "learning_mode": update_data.learning_mode if update_data.learning_mode is not None else True,
                 "safety_level": update_data.safety_level or "standard",
                 "context_window": update_data.context_window or 10,
