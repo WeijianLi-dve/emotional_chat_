@@ -1,13 +1,14 @@
 # 心屿微信小程序
 
-这是心屿的 Taro + React + TypeScript 微信小程序首版。工程不依赖
+这是心屿面向正式发布的 Taro + React + TypeScript 微信小程序。工程不依赖
 HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
 
 ## 当前范围
 
-首版只覆盖移动端最核心的聊天闭环：
+当前覆盖移动端核心陪伴、情绪照顾、成长计划、账户安全与数据控制闭环：
 
 - 心屿账号登录与注册
+- 短期访问令牌自动续期，刷新令牌轮换；退出、改密和停用会让旧凭证失效
 - 文本聊天和 `/chat/stream` 流式回复
 - “我这里/当前位置”天气查询会在发送前获取微信定位并传给后端
 - 微信 `wx.login` 一键登录；后端未配置微信小程序 secret 时自动保留账号密码登录
@@ -36,7 +37,8 @@ HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
 - 自助照顾工具箱：双列练习卡片、选中详情置顶、呼吸/着陆/身体扫描/睡前缓冲/社交连接与情绪记录模板，支持练习计时、完成记录和悬浮回顶
 - 安心计划：按当前账号保存个人预警信号、可做的应对步骤和安全环境安排，空内容不可保存，并显示保存状态与再次查看路径
 - 继续最近对话和查看成长计划入口
-- 会话记录通过聊天页右上角进入，支持服务端关键词搜索、切换、新建和删除
+- 会话记录通过聊天页右上角进入，支持服务端关键词搜索、切换、新建、改名、
+  置顶、Markdown/JSON 导出和删除
 - 无痕对话不写入会话、长期记忆或知识库，危机安全识别仍然生效
 - 回答后的轻量反馈
 - AI 回答完成后可立即收藏，也可取消收藏
@@ -47,9 +49,15 @@ HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
 - 独立记忆空间页：记忆潮汐图、主题统计与筛选、关键词搜索、重要度、
   确认/被想起状态、长内容展开阅读；支持单条记忆确认、修改和删除
 - 独立设置页：账号、隐私说明、版本和退出登录
+- 独立账号安全页：应用锁 PIN、自动锁定时间、登录密码修改和二次验证状态
+- 找回密码：请求重置凭证并通过令牌设置新密码
+- 应用锁解锁与找回：支持 PIN 解锁，忘记后可通过密码或微信身份重置
+- 数据与账号：按当前账号导出完整数据，密码账号或微信账号均可验证后永久注销
+- 成长计划：创建、修改、暂停、恢复、归档、每日打卡和提醒设置
+- 每周回顾：汇总近一周情绪记录、成长打卡和练习进度
 
 附件、Agent、Skills、Hermes、RAG 管理、情绪报告仪表盘和自动评估不进入
-本首版。它们仍保留在 Web/后端能力中。
+本次移动端发布范围。它们仍保留在 Web/后端能力中。
 
 ## 技术结构
 
@@ -164,6 +172,10 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 
 - `POST /auth/login`
 - `POST /auth/register`
+- `POST /auth/refresh`
+- `POST /auth/password-reset/request`
+- `POST /auth/password-reset/confirm`
+- `POST /auth/change-password`
 - `GET /auth/me`
 - `POST /auth/logout`
 - `POST /chat/stream`
@@ -175,6 +187,7 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 - `GET /personal/favorites`
 - `POST /personal/favorites/toggle`
 - `GET /memory/users/{user_id}/memories`
+- `GET /memory/users/{user_id}/memories/page`
 - `DELETE /memory/users/{user_id}/memories`
 - `POST /growth/journal`
 - `GET /growth/journal`
@@ -183,6 +196,18 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 - `PUT /personal/safety-plan`
 - `GET /growth/library`
 - `POST /growth/library/{content_id}/practice`
+- `GET /growth/plans`
+- `POST /growth/plans`
+- `PATCH /growth/plans/{plan_id}`
+- `POST /growth/plans/{plan_id}/checkins`
+- `POST /growth/plans/{plan_id}/reminder`
+- `GET /growth/reminders`
+- `GET /growth/reminders/due`
+- `GET /growth/weekly-report`
+- `POST /personal/app-lock/verify`
+- `POST /personal/app-lock/reset`
+- `GET /privacy/export`
+- `DELETE /privacy/account`
 
 所有用户数据和会话操作仍由后端 JWT 与归属校验保护。
 
@@ -190,15 +215,13 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 
 - 微信一键登录需要后端配置 `WECHAT_MINI_APP_ID` 和
   `WECHAT_MINI_APP_SECRET`；未配置时继续使用心屿账号密码登录。
-- 应用锁启用后，小程序会拒绝继续读取数据并提示先在 Web 端解锁或关闭。
-  首版尚未实现应用锁 PIN 输入。
-- 访问令牌过期后当前要求重新登录；首版没有把 Web 的 HttpOnly Refresh
-  Cookie 流程移植到小程序。
+- 小程序通过 `client_type=mini` 获取轮换刷新令牌并保存在本地；
+  Web 继续使用 HttpOnly Refresh Cookie，两种客户端不会互相暴露令牌。
 - 流式请求依赖较新的微信基础库。若真机不支持 chunk 回调，会显示明确错误，
   不会静默伪装成流式回复。
 - 微信开发者工具默认使用模拟定位；真机首次查询本地天气时会请求位置授权。
   拒绝定位后，应直接在消息中写明城市，例如“成都今天天气”。
-- 首版不提供附件、深度思考、Agent 和 Skills 入口。
+- 当前不提供附件、深度思考、Agent 和 Skills 入口。
 - 语音输入依赖后端 `/multimodal/audio/transcribe` 和本地 Whisper 模型。
 - 当前聊天流支持文字和温和表情，不包含 AI 图片生成能力；模型生成的 Markdown
   图片也不会绕过微信合法域名限制自动加载。

@@ -364,7 +364,7 @@ export default function EmotionPage() {
     Taro.switchTab({ url: '/pages/chat/index' })
   }
 
-  const useActionOption = (option: EmotionActionOption) => {
+  const applyActionOption = (option: EmotionActionOption) => {
     if (option.type === 'chat' && option.prompt) {
       continueInChat(option.prompt, option.conversation_mode || 'listen')
       return
@@ -680,7 +680,7 @@ export default function EmotionPage() {
               <Button
                 key={`${option.type}-${option.content_id || option.title}`}
                 className={`emotion-next-step__option emotion-next-step__option--${option.type}`}
-                onClick={() => useActionOption(option)}
+                onClick={() => applyActionOption(option)}
               >
                 <Text className='emotion-next-step__option-title'>
                   {option.title}
@@ -804,14 +804,26 @@ export default function EmotionPage() {
               {Math.round(activePlan.latest_progress)}%
             </Text>
           </View>
-          <Button
-            className='emotion-plan__action'
-            onClick={() =>
-              continueInChat(`我想继续聊聊我的计划：${activePlan.title}`)
-            }
-          >
-            聊聊
-          </Button>
+          <View className='emotion-plan__actions'>
+            <Button
+              className='emotion-plan__action emotion-plan__action--quiet'
+              onClick={() =>
+                continueInChat(`我想继续聊聊我的计划：${activePlan.title}`)
+              }
+            >
+              聊聊
+            </Button>
+            <Button
+              className='emotion-plan__action'
+              onClick={() =>
+                Taro.navigateTo({
+                  url: '/subpackages/personal/growth-plans/index'
+                })
+              }
+            >
+              管理计划
+            </Button>
+          </View>
         </View>
       )}
 

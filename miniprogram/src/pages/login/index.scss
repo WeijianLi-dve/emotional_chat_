@@ -165,6 +165,16 @@
     }
   }
 
+  &__forgot {
+    width: 100%;
+    margin: 6rpx 0 0;
+    padding: 0;
+    background: transparent;
+    color: #6f857e;
+    font-size: 21rpx;
+    line-height: 52rpx;
+  }
+
   &__privacy {
     display: flex;
     align-items: center;
@@ -175,6 +185,45 @@
     font-size: 20rpx;
     line-height: 1.6;
     text-align: center;
+  }
+
+  &__consent {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+    width: auto;
+    margin: 0 6rpx 0 0;
+    padding: 0;
+    background: transparent;
+    color: #738981;
+    font-size: 20rpx;
+    line-height: 1.6;
+
+    &::after {
+      border: 0;
+    }
+
+    &--checked {
+      color: #456d63;
+    }
+  }
+
+  &__consent-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28rpx;
+    height: 28rpx;
+    border: 1rpx solid #a9beb7;
+    border-radius: 7rpx;
+    color: #f8fcfa;
+    font-size: 19rpx;
+    box-sizing: border-box;
+  }
+
+  &__consent--checked &__consent-box {
+    border-color: #3f7469;
+    background: #3f7469;
   }
 
   &__privacy-link {

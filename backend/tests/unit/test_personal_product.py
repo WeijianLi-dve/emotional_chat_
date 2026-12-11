@@ -220,6 +220,12 @@ def test_app_lock_requires_current_pin_for_changes(personal_service):
             current_pin="9999",
         )
 
+    service.reset_app_lock("alice")
+    reset = service.app_lock_status("alice")
+    assert reset["enabled"] is False
+    assert reset["has_pin"] is False
+    assert service.verify_app_lock("alice", "1234") is False
+
 
 def test_personal_records_and_dismissals_are_user_scoped(personal_service):
     service, session_factory = personal_service

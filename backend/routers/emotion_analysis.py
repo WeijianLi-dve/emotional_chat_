@@ -157,7 +157,14 @@ async def get_emotion_trend(
         trend = sentiment_analyzer.get_emotion_trend(user_id, window=window)
         
         if trend.get("trend") == "unknown":
-            raise HTTPException(status_code=404, detail="用户情绪数据不足")
+            return EmotionTrendResponse(
+                trend="stable",
+                average_intensity=0.0,
+                dominant_emotion="neutral",
+                emotion_distribution={},
+                warning=None,
+                sample_size=0,
+            )
         
         return EmotionTrendResponse(**trend)
         

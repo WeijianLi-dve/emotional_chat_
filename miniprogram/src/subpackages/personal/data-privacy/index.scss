@@ -1,0 +1,145 @@
+.data-page {
+  min-height: 100vh;
+  padding: 36rpx 30rpx calc(40rpx + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 8% 0%, rgba(199, 222, 213, 0.64), transparent 32%),
+    #eff5f2;
+  box-sizing: border-box;
+}
+
+.data-heading {
+  &__kicker {
+    display: block;
+    color: #718b83;
+    font-size: 22rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 12rpx;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 54rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: #6d837c;
+    font-size: 24rpx;
+    line-height: 1.7;
+  }
+}
+
+.data-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 20rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #d6e2dd;
+  border-radius: 18rpx;
+  background: #f8fbfa;
+  color: #5f746d;
+  font-size: 22rpx;
+  line-height: 1.6;
+
+  button {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #466b61;
+    font-size: 21rpx;
+  }
+}
+
+.data-card {
+  margin-top: 22rpx;
+  padding: 26rpx;
+  border: 1rpx solid #d7e5df;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.78);
+
+  &--danger {
+    border-color: #ead6cf;
+    background: rgba(255, 250, 248, 0.88);
+  }
+
+  &__label {
+    display: block;
+    color: #7b9189;
+    font-size: 20rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 5rpx;
+    color: #294a43;
+    font-size: 31rpx;
+    font-weight: 600;
+  }
+
+  &--danger &__title {
+    color: #744f45;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: #71877f;
+    font-size: 22rpx;
+    line-height: 1.7;
+  }
+
+  &__submit,
+  &__delete {
+    width: 100%;
+    margin-top: 22rpx;
+    padding: 0;
+    border-radius: 18rpx;
+    font-size: 25rpx;
+    line-height: 78rpx;
+  }
+
+  &__submit {
+    background: #2f655b;
+    color: #f8fcfa;
+  }
+
+  &__delete {
+    background: #a35449;
+    color: #fff9f7;
+  }
+}
+
+.data-field {
+  &__label {
+    display: block;
+    margin: 20rpx 0 9rpx;
+    color: #6f5a54;
+    font-size: 22rpx;
+  }
+
+  &__input {
+    height: 76rpx;
+    padding: 0 18rpx;
+    border: 1rpx solid #e2d4cf;
+    border-radius: 16rpx;
+    background: #fffdfc;
+    color: #4f403b;
+    font-size: 26rpx;
+    box-sizing: border-box;
+  }
+}
+
+.data-footnote {
+  display: block;
+  margin-top: 24rpx;
+  color: #94a49f;
+  font-size: 20rpx;
+  line-height: 1.6;
+  text-align: center;
+}

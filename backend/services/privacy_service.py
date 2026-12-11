@@ -40,6 +40,7 @@ from backend.database import (
     ResponseEvaluation,
     SelfHelpFavorite,
     SelfHelpPracticeRecord,
+    SelfHelpPracticeSession,
     SkillExecutionAudit,
     SSOLoginCode,
     SupportCase,
@@ -110,6 +111,7 @@ USER_OWNED_MODELS = (
     UserGrowthCoachState,
     SelfHelpFavorite,
     SelfHelpPracticeRecord,
+    SelfHelpPracticeSession,
     UserAppLockSetting,
     PersonalSafetyPlan,
     TrustedContact,
@@ -541,10 +543,21 @@ class PrivacyService:
             )
             return export
 
-    def delete_account(self, user_id: str, password: str) -> Dict[str, Any]:
+    def delete_account(
+        self,
+        user_id: str,
+        password: str,
+        *,
+        identity_verified: bool = False,
+    ) -> Dict[str, Any]:
         with DatabaseManager() as db:
             user = db.db.query(User).filter(User.user_id == user_id).first()
-            if not user or not verify_password(password, user.password_hash):
+            if not user:
+                raise LookupError("用户不存在")
+            if not identity_verified and (
+                not user.password_hash
+                or not verify_password(password, user.password_hash)
+            ):
                 raise PermissionError("密码验证失败")
 
             session_ids = [

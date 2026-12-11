@@ -1,6 +1,7 @@
 import Taro from '@tarojs/taro'
 import type {
   AppPreferences,
+  AuthSession,
   AuthUser,
   ConversationMode,
   PendingReplyDraft
@@ -11,6 +12,8 @@ import {
 } from '../utils/carePractice'
 
 const TOKEN_KEY = 'xinyu_access_token'
+const ACCESS_TOKEN_EXPIRES_AT_KEY = 'xinyu_access_token_expires_at'
+const REFRESH_TOKEN_KEY = 'xinyu_refresh_token'
 const USER_KEY = 'xinyu_user'
 const LOCK_TOKEN_KEY = 'xinyu_app_lock_token'
 const ACTIVE_SESSION_KEY = 'xinyu_active_session'
@@ -29,6 +32,14 @@ export function getToken(): string {
   return String(Taro.getStorageSync(TOKEN_KEY) || '')
 }
 
+export function getAccessTokenExpiresAt(): string {
+  return String(Taro.getStorageSync(ACCESS_TOKEN_EXPIRES_AT_KEY) || '')
+}
+
+export function getRefreshToken(): string {
+  return String(Taro.getStorageSync(REFRESH_TOKEN_KEY) || '')
+}
+
 export function getStoredUser(): AuthUser | null {
   const value = Taro.getStorageSync(USER_KEY)
   if (!value || typeof value !== 'object' || !value.user_id) {
@@ -37,9 +48,16 @@ export function getStoredUser(): AuthUser | null {
   return value as AuthUser
 }
 
-export function saveAuth(token: string, user: AuthUser): void {
-  Taro.setStorageSync(TOKEN_KEY, token)
-  Taro.setStorageSync(USER_KEY, user)
+export function saveAuth(session: AuthSession): void {
+  Taro.setStorageSync(TOKEN_KEY, session.access_token)
+  Taro.setStorageSync(USER_KEY, session.user)
+  Taro.setStorageSync(
+    ACCESS_TOKEN_EXPIRES_AT_KEY,
+    session.access_token_expires_at || ''
+  )
+  if (session.refresh_token) {
+    Taro.setStorageSync(REFRESH_TOKEN_KEY, session.refresh_token)
+  }
 }
 
 export function updateStoredUser(user: AuthUser): void {
@@ -49,6 +67,8 @@ export function updateStoredUser(user: AuthUser): void {
 export function clearAuth(): void {
   const user = getStoredUser()
   Taro.removeStorageSync(TOKEN_KEY)
+  Taro.removeStorageSync(ACCESS_TOKEN_EXPIRES_AT_KEY)
+  Taro.removeStorageSync(REFRESH_TOKEN_KEY)
   Taro.removeStorageSync(USER_KEY)
   Taro.removeStorageSync(LOCK_TOKEN_KEY)
   Taro.removeStorageSync(ACTIVE_SESSION_KEY)

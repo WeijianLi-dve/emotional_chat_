@@ -9,7 +9,10 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic.v1 import BaseModel, Field
 
 from backend.auth.access import get_current_user_id
+from backend.auth.rate_limit_service import auth_rate_limit_service
 from backend.auth.security import create_app_lock_token
+from backend.auth.service import resolve_wechat_openid
+from backend.database import DatabaseManager, User
 from backend.services.personal_product_service import personal_product_service
 
 
@@ -70,6 +73,11 @@ class AppLockConfigRequest(BaseModel):
 
 class AppLockVerifyRequest(BaseModel):
     pin: str = Field(..., pattern=r"^\d{4,12}$")
+
+
+class AppLockResetRequest(BaseModel):
+    password: Optional[str] = Field(None, max_length=128)
+    wechat_code: Optional[str] = Field(None, max_length=512)
 
 
 class BackupExportRequest(BaseModel):
@@ -337,15 +345,92 @@ async def configure_app_lock(
 @router.post("/app-lock/verify")
 async def verify_app_lock(payload: AppLockVerifyRequest, request: Request):
     user_id = get_current_user_id(request)
+    rate_key = f"app-lock-verify:{user_id}"
+    if auth_rate_limit_service.is_limited(
+        rate_key,
+        max_attempts=5,
+        window_seconds=300,
+    ):
+        raise HTTPException(status_code=429, detail="PIN 尝试过多，请稍后再试")
     if not personal_product_service.verify_app_lock(
         user_id,
         payload.pin,
     ):
+        auth_rate_limit_service.record_failure(
+            rate_key,
+            window_seconds=300,
+        )
         raise HTTPException(status_code=403, detail="应用锁 PIN 不正确")
+    auth_rate_limit_service.clear(rate_key)
     return {
         "verified": True,
-        "unlock_token": create_app_lock_token(user_id=user_id),
+        "unlock_token": create_app_lock_token(
+            user_id=user_id,
+            expires_minutes=personal_product_service.app_lock_status(
+                user_id
+            )["auto_lock_minutes"],
+        ),
     }
+
+
+@router.post("/app-lock/reset")
+async def reset_app_lock(payload: AppLockResetRequest, request: Request):
+    user_id = get_current_user_id(request)
+    rate_key = f"app-lock-reset:{user_id}"
+    if auth_rate_limit_service.is_limited(
+        rate_key,
+        max_attempts=5,
+        window_seconds=300,
+    ):
+        raise HTTPException(status_code=429, detail="验证尝试过多，请稍后再试")
+    with DatabaseManager() as db:
+        user = db.db.query(User).filter(User.user_id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    if user.sso_provider == "wechat_mini":
+        if not payload.wechat_code:
+            raise HTTPException(
+                status_code=422,
+                detail="微信账号需要重新验证微信身份",
+            )
+        try:
+            openid = await resolve_wechat_openid(payload.wechat_code)
+        except ValueError as exc:
+            auth_rate_limit_service.record_failure(
+                rate_key,
+                window_seconds=300,
+            )
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except Exception as exc:
+            auth_rate_limit_service.record_failure(
+                rate_key,
+                window_seconds=300,
+            )
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if openid != user.sso_subject:
+            auth_rate_limit_service.record_failure(
+                rate_key,
+                window_seconds=300,
+            )
+            raise HTTPException(status_code=403, detail="微信身份不匹配")
+        identity_verified = True
+    else:
+        from backend.auth.security import verify_password
+
+        identity_verified = bool(
+            payload.password
+            and user.password_hash
+            and verify_password(payload.password, user.password_hash)
+        )
+    if not identity_verified:
+        auth_rate_limit_service.record_failure(
+            rate_key,
+            window_seconds=300,
+        )
+        raise HTTPException(status_code=403, detail="身份验证失败")
+    auth_rate_limit_service.clear(rate_key)
+    personal_product_service.reset_app_lock(user_id)
+    return {"message": "应用锁已重置并关闭"}
 
 
 @router.post("/backup/export")

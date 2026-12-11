@@ -13,8 +13,9 @@
     "dev:weapp": "./scripts/node20.sh ./node_modules/.bin/taro build --type weapp --watch",
     "build:weapp": "./scripts/node20.sh ./node_modules/.bin/taro build --type weapp",
     "typecheck": "./scripts/node20.sh ./node_modules/.bin/tsc --noEmit",
-    "test:unit": "./scripts/node20.sh ./node_modules/.bin/tsc tests/parsers.test.ts --target es2020 --module commonjs --moduleResolution node --outDir .temp/unit --skipLibCheck --types node --esModuleInterop && ./scripts/node20.sh node .temp/unit/tests/parsers.test.js",
-    "lint": "./scripts/node20.sh ./node_modules/.bin/eslint src tests --ext .ts,.tsx"
+    "test:unit": "./scripts/node20.sh ./node_modules/.bin/tsc tests/parsers.test.ts tests/contracts.test.ts --target es2020 --module commonjs --moduleResolution node --outDir .temp/unit --skipLibCheck --types node --esModuleInterop && ./scripts/node20.sh node .temp/unit/tests/parsers.test.js && ./scripts/node20.sh node .temp/unit/tests/contracts.test.js",
+    "lint": "./scripts/node20.sh ./node_modules/.bin/eslint src tests --ext .ts,.tsx",
+    "verify:release": "./scripts/node20.sh ./node_modules/.bin/tsc --noEmit && ./scripts/node20.sh ./node_modules/.bin/eslint src tests --ext .ts,.tsx && ./scripts/node20.sh ./node_modules/.bin/tsc tests/parsers.test.ts tests/contracts.test.ts --target es2020 --module commonjs --moduleResolution node --outDir .temp/unit --skipLibCheck --types node --esModuleInterop && ./scripts/node20.sh node .temp/unit/tests/parsers.test.js && ./scripts/node20.sh node .temp/unit/tests/contracts.test.js && ./scripts/node20.sh ./node_modules/.bin/taro build --type weapp && ./scripts/node20.sh node scripts/verify-release.js"
   },
   "engines": {
     "node": ">=20 <23"

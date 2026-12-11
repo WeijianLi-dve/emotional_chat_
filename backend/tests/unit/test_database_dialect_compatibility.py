@@ -152,4 +152,4 @@ def test_fresh_sqlite_database_can_upgrade_to_head(tmp_path):
         version = connection.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar()
-    assert version == "028"
+    assert version == "030"

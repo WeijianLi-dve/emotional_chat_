@@ -7,9 +7,12 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ApiError,
   deleteSession,
+  downloadSessionExport,
   friendlyError,
   getSessions,
-  searchSessions
+  renameSession,
+  searchSessions,
+  updateSessionMetadata
 } from '@/services/api'
 import {
   clearAuth,
@@ -19,6 +22,7 @@ import {
 } from '@/services/storage'
 import type { SessionSummary } from '@/types/api'
 import { formatSessionTime } from '@/utils/format'
+import { shareOrCopyExport } from '@/utils/fileExport'
 import './index.scss'
 
 export default function SessionsPage() {
@@ -26,6 +30,7 @@ export default function SessionsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [keyword, setKeyword] = useState('')
+  const [busySessionId, setBusySessionId] = useState('')
   const requestIdRef = useRef(0)
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const activeSessionId = getActiveSessionId()
@@ -144,6 +149,127 @@ export default function SessionsPage() {
     }
   }
 
+  const rename = async (session: SessionSummary) => {
+    if (busySessionId) {
+      return
+    }
+    const result = await Taro.showModal({
+      title: '修改对话名称',
+      content: session.title,
+      editable: true,
+      placeholderText: session.title,
+      confirmText: '保存'
+    } as Taro.showModal.Option & {
+      editable?: boolean
+      placeholderText?: string
+    })
+    const title = String(
+      (result as unknown as { content?: string }).content || ''
+    ).trim()
+    if (!result.confirm) {
+      return
+    }
+    if (!title || title === session.title) {
+      return
+    }
+    setBusySessionId(session.session_id)
+    try {
+      const updated = await renameSession(session.session_id, title)
+      setSessions((previous) =>
+        previous.map((item) =>
+          item.session_id === session.session_id
+            ? { ...item, title: updated.title || title }
+            : item
+        )
+      )
+      Taro.showToast({ title: '名称已更新', icon: 'none' })
+    } catch (renameError) {
+      if (
+        renameError instanceof ApiError &&
+        renameError.statusCode === 401
+      ) {
+        routeToLogin()
+        return
+      }
+      Taro.showToast({
+        title: friendlyError(renameError),
+        icon: 'none'
+      })
+    } finally {
+      setBusySessionId('')
+    }
+  }
+
+  const togglePinned = async (session: SessionSummary) => {
+    if (busySessionId) {
+      return
+    }
+    setBusySessionId(session.session_id)
+    try {
+      const pinned = !session.pinned
+      await updateSessionMetadata(session.session_id, { pinned })
+      setSessions((previous) =>
+        [...previous]
+          .map((item) =>
+            item.session_id === session.session_id
+              ? { ...item, pinned }
+              : item
+          )
+          .sort(
+            (left, right) =>
+              Number(Boolean(right.pinned)) -
+              Number(Boolean(left.pinned))
+          )
+      )
+      Taro.showToast({
+        title: pinned ? '已置顶' : '已取消置顶',
+        icon: 'none'
+      })
+    } catch (pinError) {
+      Taro.showToast({ title: friendlyError(pinError), icon: 'none' })
+    } finally {
+      setBusySessionId('')
+    }
+  }
+
+  const exportSession = async (session: SessionSummary) => {
+    if (busySessionId) {
+      return
+    }
+    const choice = await Taro.showActionSheet({
+      itemList: ['导出 Markdown', '导出 JSON']
+    }).catch(() => null)
+    if (!choice) {
+      return
+    }
+    const format = choice.tapIndex === 1 ? 'json' : 'markdown'
+    setBusySessionId(session.session_id)
+    Taro.showLoading({ title: '正在导出', mask: true })
+    try {
+      const file = await downloadSessionExport(
+        session.session_id,
+        format,
+        session.title
+      )
+      const mode = await shareOrCopyExport(file)
+      Taro.showToast({
+        title:
+          mode === 'shared'
+            ? '已打开分享'
+            : '导出内容已复制',
+        icon: 'none'
+      })
+    } catch (exportError) {
+      Taro.showToast({
+        title: friendlyError(exportError),
+        icon: 'none'
+      })
+    } finally {
+      Taro.hideLoading()
+      setBusySessionId('')
+    }
+  }
+
   return (
     <View className='sessions-page'>
       <View className='sessions-heading'>
@@ -233,6 +359,9 @@ export default function SessionsPage() {
             >
               <View className='session-row__main'>
                 <View className='session-row__title-line'>
+                  {session.pinned && (
+                    <Text className='session-row__pinned'>置顶</Text>
+                  )}
                   <Text className='session-row__title'>{session.title}</Text>
                   <Text className='session-row__time'>
                     {formatSessionTime(session.updated_at)}
@@ -245,15 +374,45 @@ export default function SessionsPage() {
                   {session.message_count} 条消息
                 </Text>
               </View>
-              <Button
-                className='session-row__delete'
-                onClick={(event) => {
-                  event.stopPropagation()
-                  void removeSession(session)
-                }}
-              >
-                删除
-              </Button>
+              <View className='session-row__actions'>
+                <Button
+                  className='session-row__action'
+                  loading={busySessionId === session.session_id}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void rename(session)
+                  }}
+                >
+                  改名
+                </Button>
+                <Button
+                  className='session-row__action'
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void togglePinned(session)
+                  }}
+                >
+                  {session.pinned ? '取消置顶' : '置顶'}
+                </Button>
+                <Button
+                  className='session-row__action'
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void exportSession(session)
+                  }}
+                >
+                  导出
+                </Button>
+                <Button
+                  className='session-row__delete'
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void removeSession(session)
+                  }}
+                >
+                  删除
+                </Button>
+              </View>
             </View>
           ))}
         </View>

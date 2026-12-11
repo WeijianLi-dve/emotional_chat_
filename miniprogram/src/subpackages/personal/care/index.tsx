@@ -15,6 +15,7 @@ import {
   getPersonalDashboard,
   getRemoteSelfCarePracticeSessions,
   getSelfCareLibrary,
+  getSelfCarePracticeHistory,
   recordSelfCarePractice,
   saveRemoteSelfCarePracticeSession
 } from '@/services/api'
@@ -112,6 +113,9 @@ export default function CarePage() {
   const [lastSavedRecord, setLastSavedRecord] =
     useState<SelfCarePracticeRecord | null>(null)
   const [restoredPractice, setRestoredPractice] = useState(false)
+  const [practiceHistory, setPracticeHistory] = useState<
+    SelfCarePracticeRecord[]
+  >([])
   const [recording, setRecording] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -294,11 +298,17 @@ export default function CarePage() {
     }
     setLoading(true)
     setError('')
-    const [dashboardResult, libraryResult, practiceSessionResult] =
+    const [
+      dashboardResult,
+      libraryResult,
+      practiceSessionResult,
+      historyResult
+    ] =
       await Promise.allSettled([
         getPersonalDashboard(),
         getSelfCareLibrary(),
-        getRemoteSelfCarePracticeSessions()
+        getRemoteSelfCarePracticeSessions(),
+        getSelfCarePracticeHistory(50)
       ])
     if (
       (dashboardResult.status === 'rejected' &&
@@ -309,7 +319,10 @@ export default function CarePage() {
         libraryResult.reason.statusCode === 401) ||
       (practiceSessionResult.status === 'rejected' &&
         practiceSessionResult.reason instanceof ApiError &&
-        practiceSessionResult.reason.statusCode === 401)
+        practiceSessionResult.reason.statusCode === 401) ||
+      (historyResult.status === 'rejected' &&
+        historyResult.reason instanceof ApiError &&
+        historyResult.reason.statusCode === 401)
     ) {
       routeToLogin()
       return
@@ -341,6 +354,9 @@ export default function CarePage() {
       }
     } else {
       setError(friendlyError(libraryResult.reason))
+    }
+    if (historyResult.status === 'fulfilled') {
+      setPracticeHistory(historyResult.value)
     }
     setLoading(false)
     Taro.stopPullDownRefresh()
@@ -459,25 +475,31 @@ export default function CarePage() {
                   (record) => record.record_id !== recorded.record_id
                 )
               ].slice(0, 8),
-              items: previous.items.map((item) =>
-                item.content_id === recorded.content_id
+              items: previous.items.map((practiceItem) =>
+                practiceItem.content_id === recorded.content_id
                   ? {
-                      ...item,
+                      ...practiceItem,
                       history: {
-                        ...item.history,
-                        count: item.history.count + 1,
+                        ...practiceItem.history,
+                        count: practiceItem.history.count + 1,
                         last_at: recorded.created_at,
                         helpful_count:
-                          item.history.helpful_count +
+                          practiceItem.history.helpful_count +
                           (recorded.completed ? 1 : 0)
                       }
                     }
-                  : item
+                  : practiceItem
               )
             }
           : previous
       )
       setLastSavedRecord(recorded)
+      setPracticeHistory((previous) => [
+        recorded,
+        ...previous.filter(
+          (record) => record.record_id !== recorded.record_id
+        )
+      ])
       activeItemRef.current = null
       setActiveItem(null)
       removePracticeSession(item.content_id, false)
@@ -600,7 +622,10 @@ export default function CarePage() {
     dashboard?.emotional_state.journal_mood ||
     dashboard?.emotional_state.emotion ||
     ''
-  const recentRecords = library?.recent_records || []
+  const recentRecords =
+    practiceHistory.length > 0
+      ? practiceHistory
+      : library?.recent_records || []
   const totalPracticeCount = (library?.items || []).reduce(
     (total, item) => total + item.history.count,
     0
@@ -786,7 +811,7 @@ export default function CarePage() {
             <Text className='care-recent__title'>最近记录</Text>
             <Text className='care-recent__hint'>只显示你自己的练习</Text>
           </View>
-          {recentRecords.slice(0, 3).map((record) => (
+          {recentRecords.slice(0, 8).map((record) => (
             <View
               key={record.record_id}
               className={`care-recent__item ${

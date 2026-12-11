@@ -5,6 +5,11 @@ import prodConfig from './prod'
 
 // https://taro-docs.jd.com/docs/next/config#defineconfig-辅助函数
 export default defineConfig<'webpack5'>(async (merge) => {
+  // 微信运行时没有 Node 的 process 全局。Taro 对未定义的可选环境变量不一定
+  // 会做空值内联，因此这里显式定义，避免构建产物残留 process.env。
+  const appApiUrl = process.env.TARO_APP_API_URL || ''
+  const devtoolsApiUrl = process.env.TARO_APP_DEVTOOLS_API_URL || ''
+  const previewApiUrl = process.env.TARO_APP_PREVIEW_API_URL || ''
   const baseConfig: UserConfigExport<'webpack5'> = {
     projectName: 'miniprogram',
     date: '2026-12-9',
@@ -19,6 +24,9 @@ export default defineConfig<'webpack5'>(async (merge) => {
     outputRoot: 'dist',
     plugins: [],
     defineConstants: {
+      'process.env.TARO_APP_API_URL': JSON.stringify(appApiUrl),
+      'process.env.TARO_APP_DEVTOOLS_API_URL': JSON.stringify(devtoolsApiUrl),
+      'process.env.TARO_APP_PREVIEW_API_URL': JSON.stringify(previewApiUrl)
     },
     copy: {
       patterns: [

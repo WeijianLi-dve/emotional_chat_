@@ -20,7 +20,7 @@ from backend.auth.router import _set_refresh_cookie
 from backend.auth.router import router as auth_router
 from backend.auth.sso import create_state
 from backend.auth.service import create_user, get_or_create_wechat_user
-from backend.database import DatabaseManager, User, create_tables
+from backend.database import DatabaseManager, RefreshToken, User, create_tables
 
 
 def test_password_hash_round_trip():
@@ -146,3 +146,55 @@ def test_login_returns_access_token_and_http_only_refresh_cookie():
     cookie = response.headers["set-cookie"]
     assert "HttpOnly" in cookie
     assert "Path=/auth" in cookie
+
+
+def test_mini_login_returns_rotating_refresh_token():
+    create_tables()
+    username = f"mini_user_{uuid.uuid4().hex[:10]}"
+    with DatabaseManager() as db:
+        user = create_user(
+            db.db,
+            username=username,
+            password="Mini-Test-Password-123!",
+        )
+        user_id = user.user_id
+
+    app = FastAPI()
+    app.include_router(auth_router)
+    client = TestClient(app)
+    login_response = client.post(
+        "/auth/login",
+        json={
+            "username": username,
+            "password": "Mini-Test-Password-123!",
+            "client_type": "mini",
+        },
+    )
+
+    assert login_response.status_code == 200
+    login_body = login_response.json()
+    assert login_body["access_token"]
+    assert login_body["access_token_expires_at"]
+    assert login_body["refresh_token"]
+
+    refresh_response = client.post(
+        "/auth/refresh",
+        json={
+            "refresh_token": login_body["refresh_token"],
+            "client_type": "mini",
+        },
+    )
+    assert refresh_response.status_code == 200
+    refresh_body = refresh_response.json()
+    assert refresh_body["access_token"]
+    assert refresh_body["refresh_token"]
+    assert refresh_body["refresh_token"] != login_body["refresh_token"]
+
+    with DatabaseManager() as db:
+        db.db.query(RefreshToken).filter(
+            RefreshToken.user_id == user_id
+        ).delete(synchronize_session=False)
+        db.db.query(User).filter(User.user_id == user_id).delete(
+            synchronize_session=False
+        )
+        db.db.commit()

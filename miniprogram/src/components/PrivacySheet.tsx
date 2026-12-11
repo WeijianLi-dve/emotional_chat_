@@ -73,7 +73,14 @@ export default function PrivacySheet({
             <Text className='privacy-sheet__paragraph'>
               你可以使用心屿账号，或在配置完成后使用微信一键登录。
               微信登录只使用登录标识关联当前个人账号，不读取微信昵称、头像或通讯录。
-              登录凭证保存在微信小程序本地存储中，退出登录后会清除本机凭证。
+              短期登录令牌与轮换刷新令牌保存在微信小程序本地存储中，退出登录后会清除本机凭证。
+            </Text>
+          </View>
+          <View className='privacy-sheet__section'>
+            <Text className='privacy-sheet__section-title'>数据控制</Text>
+            <Text className='privacy-sheet__paragraph'>
+              你可以在“数据与账号”中导出当前账号数据，或验证身份后永久注销账号。
+              导出文件可能包含敏感内容，请只保存在你信任的位置。
             </Text>
           </View>
           <View className='privacy-sheet__section'>

@@ -8,6 +8,7 @@ import {
   ApiError,
   currentUser,
   friendlyError,
+  getDueGrowthReminders,
   getMe,
   getPersonalDashboard,
   getSafetyPlan
@@ -21,7 +22,8 @@ import {
 import type {
   AuthUser,
   AppPreferences,
-  EmotionDashboard
+  EmotionDashboard,
+  GrowthReminder
 } from '../../types/api'
 import {
   conversationModeLabel,
@@ -37,6 +39,7 @@ export default function ProfilePage() {
   const [dashboard, setDashboard] = useState<EmotionDashboard | null>(null)
   const [safetyReady, setSafetyReady] = useState(false)
   const [notice, setNotice] = useState('')
+  const [dueReminder, setDueReminder] = useState<GrowthReminder | null>(null)
 
   const routeToLogin = () => {
     clearAuth()
@@ -87,6 +90,9 @@ export default function ProfilePage() {
           Boolean(plan.safe_environment)
       )
     }
+    void getDueGrowthReminders()
+      .then((items) => setDueReminder(items[0] || null))
+      .catch(() => undefined)
     Taro.stopPullDownRefresh()
   }
 
@@ -148,6 +154,29 @@ export default function ProfilePage() {
             onClick={() => setNotice('')}
           >
             知道了
+          </Button>
+        </View>
+      )}
+
+      {dueReminder && (
+        <View className='profile-reminder'>
+          <View className='profile-reminder__main'>
+            <Text className='profile-reminder__label'>今天的小步还在这里</Text>
+            <Text className='profile-reminder__title'>
+              {dueReminder.plan_title || '成长计划'}
+            </Text>
+            <Text className='profile-reminder__copy'>
+              {dueReminder.schedule_time} 的提醒到了，做一点也算向前。
+            </Text>
+          </View>
+          <Button
+            onClick={() =>
+              Taro.navigateTo({
+                url: '/subpackages/personal/growth-plans/index'
+              })
+            }
+          >
+            去打卡
           </Button>
         </View>
       )}
@@ -271,6 +300,26 @@ export default function ProfilePage() {
       </Button>
 
       <View className='profile-panel'>
+        <Button
+          className='profile-menu'
+          hoverClass='profile-menu--pressed'
+          onClick={() =>
+            Taro.navigateTo({
+              url: '/subpackages/personal/growth-plans/index'
+            })
+          }
+        >
+          <View className='profile-menu__mark profile-menu__mark--growth'>
+            <View />
+          </View>
+          <View className='profile-menu__main'>
+            <Text className='profile-menu__title'>成长计划</Text>
+            <Text className='profile-menu__copy'>
+              创建、打卡、调整节奏并设置提醒
+            </Text>
+          </View>
+          <Text className='profile-menu__arrow'>›</Text>
+        </Button>
         <Button
           className='profile-menu'
           hoverClass='profile-menu--pressed'

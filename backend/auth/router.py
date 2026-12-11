@@ -1,10 +1,9 @@
 """JWT registration, login, and current-user endpoints."""
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic.v1 import BaseModel, Field, validator
 from sqlalchemy.orm import Session
@@ -16,6 +15,7 @@ from backend.auth.service import (
     create_user,
     get_or_create_wechat_user,
     get_user_by_username,
+    resolve_wechat_openid,
     serialize_user,
     validate_password,
     verify_user_mfa,
@@ -41,6 +41,7 @@ router = APIRouter(prefix="/auth", tags=["认证"])
 class RegisterRequest(BaseModel):
     username: str
     password: str
+    client_type: str = Field("web", pattern=r"^(web|mini)$")
 
     @validator("username")
     def strip_username(cls, value):
@@ -51,14 +52,17 @@ class LoginRequest(BaseModel):
     username: str
     password: str
     mfa_code: Optional[str] = Field(None, max_length=32)
+    client_type: str = Field("web", pattern=r"^(web|mini)$")
 
 
 class WechatLoginRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=512)
+    client_type: str = Field("mini", pattern=r"^(web|mini)$")
 
 
 class RefreshRequest(BaseModel):
     refresh_token: Optional[str] = None
+    client_type: str = Field("web", pattern=r"^(web|mini)$")
 
 
 class PasswordResetRequestModel(BaseModel):
@@ -129,20 +133,36 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
-def _token_response(user, response: Response) -> dict:
+def _token_response(
+    user,
+    response: Response,
+    *,
+    client_type: str = "web",
+) -> dict:
     refresh_token, refresh_expires = create_refresh_token(user.user_id)
-    _set_refresh_cookie(response, refresh_token)
-    return {
+    if client_type == "mini":
+        # Mini programs do not consistently persist HttpOnly cookies. Only this
+        # client receives the rotating opaque refresh token in the JSON body.
+        result = {"refresh_token": refresh_token}
+    else:
+        _set_refresh_cookie(response, refresh_token)
+        result = {}
+    result.update({
         "access_token": create_access_token(
             user_id=user.user_id,
             username=user.username,
             role=user.role or "user",
             auth_epoch=int(user.auth_epoch or 1),
         ),
+        "access_token_expires_at": (
+            datetime.now(timezone.utc)
+            + timedelta(minutes=Config.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+        ).isoformat(),
         "refresh_expires_at": refresh_expires.isoformat(),
         "token_type": "bearer",
         "user": serialize_user(user),
-    }
+    })
+    return result
 
 
 def _require_mfa(db: Session, user, payload: LoginRequest, rate_key: str) -> None:
@@ -173,7 +193,11 @@ async def register(
             password=payload.password,
             role="user",
         )
-        return _token_response(user, response)
+        return _token_response(
+            user,
+            response,
+            client_type=payload.client_type,
+        )
     except ValueError as exc:
         if "已存在" in str(exc):
             raise HTTPException(status_code=409, detail=str(exc))
@@ -196,7 +220,11 @@ async def login(
         raise HTTPException(status_code=401, detail="用户名或密码错误")
     _require_mfa(db, user, payload, rate_key)
     auth_rate_limit_service.clear(rate_key)
-    return _token_response(user, response)
+    return _token_response(
+        user,
+        response,
+        client_type=payload.client_type,
+    )
 
 
 @router.post("/wechat-login")
@@ -218,37 +246,26 @@ async def wechat_login(
     if auth_rate_limit_service.is_limited(rate_key):
         raise HTTPException(status_code=429, detail="登录尝试过多，请稍后重试")
     try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            exchange = await client.get(
-                "https://api.weixin.qq.com/sns/jscode2session",
-                params={
-                    "appid": Config.WECHAT_MINI_APP_ID,
-                    "secret": Config.WECHAT_MINI_APP_SECRET,
-                    "js_code": payload.code,
-                    "grant_type": "authorization_code",
-                },
-            )
-            exchange.raise_for_status()
-            data = exchange.json()
+        openid = await resolve_wechat_openid(payload.code)
+    except ValueError as exc:
+        auth_rate_limit_service.record_failure(rate_key)
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
     except Exception as exc:
         auth_rate_limit_service.record_failure(rate_key)
         raise HTTPException(
             status_code=503,
-            detail="微信登录服务暂时不可用，请使用账号密码登录",
+            detail=str(exc),
         ) from exc
-    openid = str(data.get("openid") or "").strip()
-    if not openid:
-        auth_rate_limit_service.record_failure(rate_key)
-        raise HTTPException(
-            status_code=401,
-            detail="微信登录凭证无效，请重新尝试",
-        )
     try:
         user = get_or_create_wechat_user(db, openid)
     except ValueError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     auth_rate_limit_service.clear(rate_key)
-    return _token_response(user, response)
+    return _token_response(
+        user,
+        response,
+        client_type=payload.client_type,
+    )
 
 
 @router.post("/admin/login")
@@ -285,14 +302,22 @@ async def refresh_token(
         _clear_refresh_cookie(response)
         raise HTTPException(status_code=401, detail="刷新令牌无效或已过期")
     user_data, refresh_token, refresh_expires = rotated
-    _set_refresh_cookie(response, refresh_token)
-    return {
+    if payload.client_type == "mini":
+        result = {"refresh_token": refresh_token}
+    else:
+        _set_refresh_cookie(response, refresh_token)
+        result = {}
+    result.update({
         "access_token": create_access_token(
             user_id=user_data["user_id"],
             username=user_data["username"],
             role=user_data["role"],
             auth_epoch=user_data["auth_epoch"],
         ),
+        "access_token_expires_at": (
+            datetime.now(timezone.utc)
+            + timedelta(minutes=Config.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
+        ).isoformat(),
         "refresh_expires_at": refresh_expires.isoformat(),
         "token_type": "bearer",
         "user": {
@@ -300,7 +325,8 @@ async def refresh_token(
             for key, value in user_data.items()
             if key != "auth_epoch"
         },
-    }
+    })
+    return result
 
 
 @router.post("/logout")

@@ -17,7 +17,12 @@ export default defineAppConfig({
         'favorites/index',
         'care/index',
         'safety-plan/index',
-        'settings/index'
+        'settings/index',
+        'growth-plans/index',
+        'password-reset/index',
+        'app-lock/index',
+        'security/index',
+        'data-privacy/index'
       ]
     }
   ],

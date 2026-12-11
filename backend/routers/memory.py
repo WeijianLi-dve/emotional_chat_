@@ -185,6 +185,23 @@ async def get_user_memories(
         raise HTTPException(status_code=500, detail="获取用户记忆失败") from e
 
 
+@router.get("/users/{user_id}/memories/page")
+async def get_user_memory_page(
+    user_id: str,
+    memory_type: Optional[str] = None,
+    query: str = "",
+    limit: int = 20,
+    offset: int = 0,
+):
+    return await memory_service.get_user_memories_page(
+        user_id=user_id,
+        memory_type=memory_type or None,
+        query=query,
+        limit=max(1, min(limit, 100)),
+        offset=max(0, offset),
+    )
+
+
 @router.get("/users/{user_id}/memories/important")
 async def get_important_memories(user_id: str, limit: int = 5):
     """

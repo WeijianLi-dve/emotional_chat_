@@ -748,6 +748,18 @@
     color: #456f65;
     font-size: 21rpx;
     line-height: 50rpx;
+
+    &--quiet {
+      background: #f2f7f5;
+      color: #6f857e;
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8rpx;
   }
 }
 

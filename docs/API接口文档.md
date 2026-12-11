@@ -122,7 +122,8 @@ GET /system/info
 
 ### 认证
 
-除 `/auth/login`、`/auth/register`、`/health`、`/` 和文档端点外，所有 API
+除 `/auth/login`、`/auth/register`、`/auth/wechat-login`、`/auth/refresh`、
+`/auth/password-reset/*`、`/health`、`/` 和文档端点外，所有 API
 都需要请求头：
 
 ```http
@@ -135,7 +136,7 @@ Authorization: Bearer <access_token>
 POST /auth/register
 Content-Type: application/json
 
-{"username": "user123", "password": "at-least-8-characters"}
+{"username": "user123", "password": "at-least-8-characters", "client_type": "web"}
 ```
 
 登录：
@@ -144,13 +145,19 @@ Content-Type: application/json
 POST /auth/login
 Content-Type: application/json
 
-{"username": "user123", "password": "at-least-8-characters"}
+{"username": "user123", "password": "at-least-8-characters", "client_type": "web"}
 ```
 
-两个接口返回 `access_token`、`token_type` 和用户信息，并通过
+两个接口返回 `access_token`、`access_token_expires_at`、`token_type` 和用户信息。Web 客户端
+通过
 `Set-Cookie` 下发 HttpOnly、SameSite 刷新令牌。当前登录用户可通过
 `GET /auth/me` 获取。Access Token 默认有效期为 15 分钟；`POST /auth/refresh`
-默认读取 HttpOnly Cookie，不再要求前端保存 `refresh_token`。
+默认读取 HttpOnly Cookie。
+
+微信小程序登录、注册和刷新请求使用 `"client_type": "mini"`。响应会在
+`refresh_token` 字段返回一次性轮换令牌，小程序必须保存在本地并只在刷新时使用；
+刷新成功后旧令牌立即失效，响应返回新的 `refresh_token`。Web 请求不应使用
+`mini` 客户端类型。
 
 聊天、会话、记忆、个性化、情绪、反馈和评估接口会校验当前 JWT 用户与请求
 中的 `user_id`/`session_id` 是否一致；跨用户访问返回 403 或 404。
@@ -637,6 +644,15 @@ GET /chat/users/{user_id}/sessions/search?keyword=关键词&limit=50
 |------|------|------|
 | keyword | string | 搜索关键词 |
 | limit | int | 返回数量限制 |
+
+小程序管理页使用服务端分页与搜索：
+
+```http
+GET /memory/users/{user_id}/memories/page?memory_type=preference&query=散步&limit=20&offset=0
+```
+
+响应包含 `memories`、`total`、`type_counts`、`has_more` 和 `next_offset`。
+`type_counts` 按当前关键词统计主题数量，分页和搜索都只覆盖当前登录用户。
 
 ### 8.3 重命名会话
 
@@ -2465,11 +2481,30 @@ DELETE /care/push/subscriptions/{subscription_id}
 GET  /personal/app-lock/status
 PUT  /personal/app-lock/config
 POST /personal/app-lock/verify
+POST /personal/app-lock/reset
 ```
 
 应用锁是当前设备的页面访问保护，不等同于账号 MFA。PIN 使用后端密码哈希保存；
 设备 WebAuthn 生物识别凭据仅保存在浏览器本地。启用应用锁必须先设置 PIN，
-修改 PIN 或关闭应用锁时必须提供正确的 `current_pin`。
+修改 PIN 或关闭应用锁时必须提供正确的 `current_pin`。解锁令牌有效期使用
+用户设置中的 `auto_lock_minutes`。忘记 PIN 时，`reset` 接口要求密码账号重新
+验证当前密码，或微信小程序账号重新提交 `wx.login` code；验证成功后关闭应用锁。
+
+数据导出与注销：
+
+```http
+GET    /privacy/export
+DELETE /privacy/account
+
+{
+  "confirm_username": "当前用户名",
+  "password": "密码账号必填",
+  "wechat_code": "微信小程序账号必填"
+}
+```
+
+导出与注销都按当前 JWT 用户执行，不接受客户端指定其他用户。微信账号注销必须
+先交换新的微信登录 code 并确认 OpenID 与当前账号一致；密码账号必须验证当前密码。
 
 加密备份与恢复：
 

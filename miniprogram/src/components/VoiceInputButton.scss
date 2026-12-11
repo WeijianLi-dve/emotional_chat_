@@ -4,15 +4,16 @@
   justify-content: center;
   flex-direction: column;
   flex: none;
-  width: 78rpx;
-  height: 78rpx;
+  width: 72rpx;
+  height: 72rpx;
   margin: 0;
   padding: 0;
   border: 1rpx solid #d4e2dd;
-  border-radius: 24rpx;
+  border-radius: 21rpx;
   background: #f5faf7;
   color: #4d6b63;
   line-height: 1;
+  box-sizing: border-box;
 
   &::after {
     border: 0;
@@ -22,23 +23,23 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 30rpx;
-    height: 30rpx;
-    border: 3rpx solid currentColor;
+    width: 27rpx;
+    height: 27rpx;
+    border: 2.5rpx solid currentColor;
     border-radius: 50%;
     box-sizing: border-box;
 
     view {
       width: 8rpx;
-      height: 14rpx;
+      height: 13rpx;
       border-radius: 999rpx;
       background: currentColor;
     }
   }
 
   &__label {
-    margin-top: 5rpx;
-    font-size: 17rpx;
+    margin-top: 4rpx;
+    font-size: 16rpx;
   }
 
   &--recording {

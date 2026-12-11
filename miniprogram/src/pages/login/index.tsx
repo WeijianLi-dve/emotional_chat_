@@ -6,7 +6,9 @@ import TideMark from '../../components/TideMark'
 import {
   ApiError,
   friendlyError,
+  getAppLockStatus,
   login,
+  recordConsent,
   register,
   wechatLogin
 } from '../../services/api'
@@ -14,13 +16,17 @@ import { getToken } from '../../services/storage'
 import './index.scss'
 
 type AuthMode = 'login' | 'register'
+const PRIVACY_VERSION = '2026-12-11'
 
 export default function LoginPage() {
   const [mode, setMode] = useState<AuthMode>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [mfaCode, setMfaCode] = useState('')
+  const [mfaRequired, setMfaRequired] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [wechatSubmitting, setWechatSubmitting] = useState(false)
+  const [consentAccepted, setConsentAccepted] = useState(false)
   const [error, setError] = useState('')
   const [privacyVisible, setPrivacyVisible] = useState(false)
 
@@ -32,13 +38,37 @@ export default function LoginPage() {
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode)
+    setMfaRequired(false)
+    setMfaCode('')
     setError('')
+  }
+
+  const finishLogin = async () => {
+    const lockStatus = await getAppLockStatus().catch(() => null)
+    if (lockStatus?.enabled) {
+      Taro.reLaunch({
+        url: '/subpackages/personal/app-lock/index?reason=login'
+      })
+      return
+    }
+    try {
+      await recordConsent('privacy_policy', PRIVACY_VERSION, true, {
+        client: 'wechat_miniprogram'
+      })
+    } catch {
+      // Login should not be lost if the consent audit write is temporarily down.
+    }
+    Taro.switchTab({ url: '/pages/chat/index' })
   }
 
   const submit = async () => {
     const normalizedUsername = username.trim()
     if (!normalizedUsername || !password) {
       setError('请填写账号和密码。')
+      return
+    }
+    if (!consentAccepted) {
+      setError('请先阅读并同意隐私与使用说明。')
       return
     }
     if (mode === 'register' && password.length < 8) {
@@ -49,12 +79,20 @@ export default function LoginPage() {
     setError('')
     try {
       if (mode === 'login') {
-        await login(normalizedUsername, password)
+        await login(normalizedUsername, password, mfaCode)
       } else {
         await register(normalizedUsername, password)
       }
-      Taro.switchTab({ url: '/pages/chat/index' })
+      await finishLogin()
     } catch (submitError) {
+      if (
+        submitError instanceof ApiError &&
+        submitError.statusCode === 428
+      ) {
+        setMfaRequired(true)
+        setError('请输入身份验证器中的 6 位动态验证码。')
+        return
+      }
       if (
         submitError instanceof ApiError &&
         submitError.statusCode === 423
@@ -72,6 +110,10 @@ export default function LoginPage() {
     if (wechatSubmitting || submitting) {
       return
     }
+    if (!consentAccepted) {
+      setError('请先阅读并同意隐私与使用说明。')
+      return
+    }
     setWechatSubmitting(true)
     setError('')
     try {
@@ -81,7 +123,7 @@ export default function LoginPage() {
         return
       }
       await wechatLogin(loginResult.code)
-      Taro.switchTab({ url: '/pages/chat/index' })
+      await finishLogin()
     } catch (loginError) {
       setError(friendlyError(loginError))
     } finally {
@@ -170,6 +212,21 @@ export default function LoginPage() {
           />
         </View>
 
+        {mfaRequired && (
+          <View className='login-field'>
+            <Text className='login-field__label'>动态验证码</Text>
+            <Input
+              className='login-field__input'
+              value={mfaCode}
+              maxlength={32}
+              placeholder='输入 6 位验证码或恢复码'
+              placeholderClass='login-field__placeholder'
+              onInput={(event) => setMfaCode(event.detail.value)}
+              onConfirm={() => void submit()}
+            />
+          </View>
+        )}
+
         {error && <Text className='login-card__error'>{error}</Text>}
 
         <Button
@@ -183,15 +240,38 @@ export default function LoginPage() {
           {mode === 'login' ? '进入心屿' : '创建账号'}
         </Button>
 
+        {mode === 'login' && (
+          <Button
+            className='login-card__forgot'
+            onClick={() =>
+              Taro.navigateTo({
+                url: '/subpackages/personal/password-reset/index'
+              })
+            }
+          >
+            忘记密码
+          </Button>
+        )}
+
         <View className='login-card__privacy'>
-          <Text>继续前请了解</Text>
+          <Button
+            className={`login-card__consent ${
+              consentAccepted ? 'login-card__consent--checked' : ''
+            }`}
+            onClick={() => setConsentAccepted((current) => !current)}
+          >
+            <View className='login-card__consent-box'>
+              {consentAccepted ? '✓' : ''}
+            </View>
+            <Text>我已阅读并同意</Text>
+          </Button>
           <Button
             className='login-card__privacy-link'
             onClick={() => setPrivacyVisible(true)}
           >
             隐私与使用说明
           </Button>
-          <Text>。心屿不提供医疗诊断或治疗。</Text>
+          <Text>；心屿不提供医疗诊断或治疗。</Text>
         </View>
       </View>
 

@@ -6,7 +6,7 @@ import type {
 import { getAppLockToken, getStoredUser, getToken } from './storage'
 import { SseLineParser } from '../utils/sse'
 import { Utf8StreamDecoder } from '../utils/utf8'
-import { getApiBaseUrl } from './api'
+import { ensureFreshAuth, getApiBaseUrl } from './api'
 
 interface ChatStreamInput {
   message: string
@@ -47,10 +47,11 @@ interface WechatRuntime {
   request: (options: Record<string, unknown>) => WechatRequestTask
 }
 
-export function sendChatStream(
+export async function sendChatStream(
   input: ChatStreamInput,
   handlers: ChatStreamHandlers
-): ChatStreamController {
+): Promise<ChatStreamController> {
+  const authenticated = await ensureFreshAuth()
   const runtime = (
     globalThis as unknown as { wx?: WechatRuntime }
   ).wx
@@ -61,7 +62,7 @@ export function sendChatStream(
 
   const user = getStoredUser()
   const token = getToken()
-  if (!user || !token) {
+  if (!authenticated || !user || !token) {
     handlers.onAuthExpired?.()
     return { cancel: () => undefined }
   }

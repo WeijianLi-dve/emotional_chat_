@@ -661,7 +661,7 @@ export default function ChatPage() {
     }
   }
 
-  const startAssistantReply = (
+  const startAssistantReply = async (
     message: string,
     assistantMessageId: string,
     coordinates: CurrentCoordinates | null,
@@ -693,7 +693,7 @@ export default function ChatPage() {
 
     const preferences = getPreferences()
     let setupFailed = false
-    const controller = sendChatStream(
+    const controller = await sendChatStream(
       {
         message,
         sessionId: activeSessionId,
@@ -864,7 +864,7 @@ export default function ChatPage() {
       return nextMessages
     })
     bumpScroll()
-    startAssistantReply(
+    void startAssistantReply(
       message,
       assistantMessageId,
       coordinates,
@@ -921,7 +921,11 @@ export default function ChatPage() {
       )
     )
     bumpScroll()
-    startAssistantReply(userMessage.content, assistantMessageId, coordinates)
+    void startAssistantReply(
+      userMessage.content,
+      assistantMessageId,
+      coordinates
+    )
   }
 
   const resumeAssistant = async (assistantMessageId: string) => {
@@ -970,7 +974,7 @@ export default function ChatPage() {
       )
     )
     bumpScroll()
-    startAssistantReply(
+    void startAssistantReply(
       userMessage.content,
       assistantMessageId,
       coordinates,

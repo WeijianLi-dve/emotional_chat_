@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - master
+      - langchainV1
 
 jobs:
   backend:
@@ -65,3 +66,25 @@ jobs:
       - run: npm ci
       - run: npm run test:run
       - run: npm run build
+
+  miniprogram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: miniprogram
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.0"
+          cache: pnpm
+          cache-dependency-path: miniprogram/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --strict-peer-dependencies=false
+      - run: pnpm typecheck
+      - run: pnpm test:unit
+      - run: pnpm lint
+      - run: pnpm build:weapp

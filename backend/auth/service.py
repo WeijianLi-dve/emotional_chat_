@@ -4,9 +4,11 @@ import re
 import uuid
 from typing import Any, Dict, Optional
 
+import httpx
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from config import Config
 from backend.auth.mfa import (
     recovery_hashes_from_json,
     recovery_hashes_to_json,
@@ -123,6 +125,31 @@ def get_or_create_wechat_user(db: Session, openid: str) -> User:
     db.commit()
     db.refresh(user)
     return user
+
+
+async def resolve_wechat_openid(code: str) -> str:
+    """Exchange a mini-program login code for the stable OpenID."""
+    if not Config.WECHAT_MINI_APP_ID or not Config.WECHAT_MINI_APP_SECRET:
+        raise RuntimeError("微信一键登录尚未配置，请继续使用账号密码登录")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            exchange = await client.get(
+                "https://api.weixin.qq.com/sns/jscode2session",
+                params={
+                    "appid": Config.WECHAT_MINI_APP_ID,
+                    "secret": Config.WECHAT_MINI_APP_SECRET,
+                    "js_code": code,
+                    "grant_type": "authorization_code",
+                },
+            )
+            exchange.raise_for_status()
+            data = exchange.json()
+    except Exception as exc:
+        raise RuntimeError("微信登录服务暂时不可用，请使用账号密码登录") from exc
+    openid = str(data.get("openid") or "").strip()
+    if not openid:
+        raise ValueError("微信登录凭证无效，请重新尝试")
+    return openid
 
 
 def authenticate_user(db: Session, username: str, password: str) -> Optional[User]:

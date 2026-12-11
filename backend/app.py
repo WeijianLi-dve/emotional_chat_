@@ -403,6 +403,7 @@ def create_app() -> FastAPI:
                     "/auth/me",
                     "/personal/app-lock/status",
                     "/personal/app-lock/verify",
+                    "/personal/app-lock/reset",
                 }
             ):
                 unlock_token = request.headers.get("X-App-Lock-Token", "")
@@ -771,6 +772,10 @@ def create_app() -> FastAPI:
                 ),
                 "timestamp": datetime.now().isoformat(),
                 "version": "3.0.0",
+                "api_capabilities": {
+                    "memory_page": True,
+                    "emotion_trend_empty_state": True,
+                },
                 "database": {
                     **database_status(),
                     "connected": True,
@@ -790,6 +795,10 @@ def create_app() -> FastAPI:
                     "status": "unhealthy",
                     "timestamp": datetime.now().isoformat(),
                     "error": "健康检查失败",
+                    "api_capabilities": {
+                        "memory_page": True,
+                        "emotion_trend_empty_state": True,
+                    },
                 }
             )
     

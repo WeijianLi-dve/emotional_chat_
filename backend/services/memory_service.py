@@ -20,6 +20,8 @@ from datetime import datetime, timedelta
 import json
 import re
 
+from sqlalchemy import func, or_
+
 logger = get_logger(__name__)
 
 # 记忆数据有两份表示：
@@ -577,6 +579,110 @@ class MemoryService:
         except Exception as e:
             logger.warning("获取记忆列表失败: %s", e)
             return []
+
+    async def get_user_memories_page(
+        self,
+        user_id: str,
+        memory_type: Optional[str] = None,
+        query: Optional[str] = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """Return a bounded, user-owned memory page for management UIs."""
+        try:
+            with DatabaseManager() as db:
+                base = db.db.query(MemoryItem).filter(
+                    MemoryItem.user_id == user_id,
+                    MemoryItem.is_active == True,
+                )
+                normalized_query = str(query or "").strip()
+                if normalized_query:
+                    pattern = f"%{normalized_query}%"
+                    base = base.filter(
+                        or_(
+                            MemoryItem.content.ilike(pattern),
+                            MemoryItem.summary.ilike(pattern),
+                        )
+                    )
+                type_counts = {
+                    str(memory_type_value or "other"): int(count)
+                    for memory_type_value, count in (
+                        base.with_entities(
+                            MemoryItem.memory_type,
+                            func.count(MemoryItem.id),
+                        )
+                        .group_by(MemoryItem.memory_type)
+                        .all()
+                    )
+                }
+                if memory_type:
+                    base = base.filter(MemoryItem.memory_type == memory_type)
+                total = base.count()
+                rows = (
+                    base.order_by(
+                        MemoryItem.importance.desc(),
+                        MemoryItem.created_at.desc(),
+                    )
+                    .offset(max(0, int(offset)))
+                    .limit(max(1, min(int(limit), 100)))
+                    .all()
+                )
+                return {
+                    "memories": [
+                        self._serialize_managed_memory(row) for row in rows
+                    ],
+                    "total": total,
+                    "type_counts": type_counts,
+                    "limit": max(1, min(int(limit), 100)),
+                    "offset": max(0, int(offset)),
+                    "has_more": max(0, int(offset)) + len(rows) < total,
+                    "next_offset": (
+                        max(0, int(offset)) + len(rows)
+                        if max(0, int(offset)) + len(rows) < total
+                        else None
+                    ),
+                    "query": normalized_query,
+                    "type_filter": memory_type,
+                }
+        except Exception as e:
+            logger.warning("获取分页记忆失败: %s", e)
+            return {
+                "memories": [],
+                "total": 0,
+                "type_counts": {},
+                "limit": max(1, min(int(limit), 100)),
+                "offset": max(0, int(offset)),
+                "has_more": False,
+                "next_offset": None,
+                "query": str(query or "").strip(),
+                "type_filter": memory_type,
+            }
+
+    @staticmethod
+    def _serialize_managed_memory(m: MemoryItem) -> Dict[str, Any]:
+        return {
+            "id": m.memory_id,
+            "type": m.memory_type,
+            "summary": m.summary,
+            "content": m.content,
+            "emotion": m.emotion,
+            "intensity": m.emotion_intensity,
+            "importance": m.importance,
+            "access_count": m.access_count,
+            "created_at": utc_isoformat(m.created_at),
+            "temporal_note": memory_temporal_note(
+                " ".join(filter(None, [m.summary or "", m.content or ""])),
+                utc_isoformat(m.created_at),
+            ),
+            "last_accessed": utc_isoformat(m.last_accessed),
+            "source_message_id": m.source_message_id,
+            "user_confirmed": bool(m.user_confirmed),
+            "sensitivity": m.sensitivity or "normal",
+            "expires_at": utc_isoformat(m.expires_at),
+            "is_expired": bool(
+                m.expires_at and m.expires_at <= datetime.utcnow()
+            ),
+        }
     
     async def get_memory_statistics(self, user_id: str) -> Dict[str, Any]:
         """

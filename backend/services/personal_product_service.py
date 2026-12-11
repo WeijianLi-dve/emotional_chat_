@@ -1305,6 +1305,22 @@ class PersonalProductService:
             )
         return bool(row and row.pin_hash and verify_password(pin, row.pin_hash))
 
+    def reset_app_lock(self, user_id: str) -> None:
+        """Disable the lock after the caller independently verifies identity."""
+        with DatabaseManager() as db:
+            row = (
+                db.db.query(UserAppLockSetting)
+                .filter(UserAppLockSetting.user_id == user_id)
+                .first()
+            )
+            if not row:
+                return
+            row.enabled = False
+            row.pin_hash = None
+            row.biometric_enabled = False
+            row.updated_at = datetime.utcnow()
+            db.db.commit()
+
     def export_encrypted_backup(self, user_id: str, password: str) -> Dict[str, Any]:
         snapshot = privacy_service.export_user_data(user_id)
         snapshot["personal_product"] = {

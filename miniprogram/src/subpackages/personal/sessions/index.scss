@@ -143,35 +143,68 @@
 }
 
 .sessions-list {
-  overflow: hidden;
-  border: 1rpx solid #dae7e2;
-  border-radius: 26rpx;
-  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
 }
 
 .session-row {
   display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 26rpx 24rpx;
-  border-bottom: 1rpx solid #e4ece8;
-  transition: background-color 150ms ease;
-
-  &:last-child {
-    border-bottom: 0;
-  }
+  flex-direction: column;
+  padding: 26rpx;
+  border: 1rpx solid #d7e5df;
+  border-radius: 25rpx;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 12rpx 32rpx rgba(43, 79, 70, 0.045);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
 
   &--active {
-    background: rgba(222, 238, 232, 0.48);
+    border-color: #b9d4ca;
+    background: rgba(235, 245, 241, 0.92);
+    box-shadow: inset 5rpx 0 0 #4f7d71;
   }
 
   &--pressed {
     background: #e8f1ed;
+    transform: scale(0.992);
   }
 
   &__main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+    width: 100%;
+    margin-top: 18rpx;
+    padding-top: 16rpx;
+    border-top: 1rpx solid #e2ebe7;
+  }
+
+  &__action,
+  &__delete {
     flex: 1;
     min-width: 0;
+    margin: 0;
+    padding: 0 6rpx;
+    border-radius: 13rpx;
+    background: #f1f7f4;
+    font-size: 22rpx;
+    line-height: 54rpx;
+
+    &::after {
+      border: 0;
+    }
+  }
+
+  &__action {
+    color: #55776e;
   }
 
   &__title-line {
@@ -183,27 +216,39 @@
 
   &__title {
     min-width: 0;
+    flex: 1;
     overflow: hidden;
     color: #294a43;
-    font-size: 28rpx;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 31rpx;
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  &__pinned {
+    flex: none;
+    padding: 2rpx 8rpx;
+    border-radius: 8rpx;
+    background: #e3efe9;
+    color: #3d6c60;
+    font-size: 18rpx;
+    line-height: 26rpx;
+  }
+
   &__time {
     flex: none;
-    color: #92a39d;
+    color: #849991;
     font-size: 21rpx;
   }
 
   &__preview {
     display: -webkit-box;
     overflow: hidden;
-    margin-top: 8rpx;
-    color: #6e837d;
+    margin-top: 12rpx;
+    color: #667d75;
     font-size: 24rpx;
-    line-height: 1.55;
+    line-height: 1.62;
     text-overflow: ellipsis;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -211,19 +256,14 @@
 
   &__count {
     display: block;
-    margin-top: 8rpx;
-    color: #9aaaa5;
-    font-size: 20rpx;
+    margin-top: 10rpx;
+    color: #91a29c;
+    font-size: 21rpx;
   }
 
   &__delete {
-    flex: none;
-    margin: 0;
-    padding: 0 12rpx;
-    background: transparent;
+    background: #fff4f1;
     color: #9a7167;
-    font-size: 22rpx;
-    line-height: 48rpx;
   }
 }
 

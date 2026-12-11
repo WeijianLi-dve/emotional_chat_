@@ -445,6 +445,18 @@
   margin-top: 18rpx;
 }
 
+.memory-load-more {
+  width: calc(100% - 32rpx);
+  margin: 20rpx 16rpx 8rpx;
+  padding: 0;
+  border: 1rpx solid #d7e6e0;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.72);
+  color: #55776e;
+  font-size: 24rpx;
+  line-height: 72rpx;
+}
+
 .memory-card {
   position: relative;
   width: 100%;

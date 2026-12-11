@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import jwt
 
@@ -107,8 +107,13 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     )
 
 
-def create_app_lock_token(*, user_id: str) -> str:
+def create_app_lock_token(
+    *,
+    user_id: str,
+    expires_minutes: Optional[int] = None,
+) -> str:
     now = datetime.now(timezone.utc)
+    effective_minutes = expires_minutes or Config.APP_LOCK_UNLOCK_MINUTES
     payload = {
         "sub": user_id,
         "type": "app_lock",
@@ -116,7 +121,7 @@ def create_app_lock_token(*, user_id: str) -> str:
         "exp": int(
             (
                 now
-                + timedelta(minutes=max(1, Config.APP_LOCK_UNLOCK_MINUTES))
+                + timedelta(minutes=max(1, int(effective_minutes)))
             ).timestamp()
         ),
         "iss": Config.JWT_ISSUER,

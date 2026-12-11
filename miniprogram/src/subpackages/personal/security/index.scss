@@ -1,0 +1,173 @@
+.security-page {
+  min-height: 100vh;
+  padding: 36rpx 30rpx calc(40rpx + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 92% 3%, rgba(205, 225, 218, 0.62), transparent 32%),
+    #eff5f2;
+  box-sizing: border-box;
+}
+
+.security-heading {
+  &__kicker {
+    display: block;
+    color: #708b83;
+    font-size: 22rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 12rpx;
+    color: #173632;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 56rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: #6d837c;
+    font-size: 24rpx;
+    line-height: 1.7;
+  }
+}
+
+.security-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 20rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #ead2ca;
+  border-radius: 18rpx;
+  background: #fff8f5;
+  color: #7a564d;
+  font-size: 22rpx;
+
+  button {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #8e5649;
+    font-size: 21rpx;
+  }
+}
+
+.security-card {
+  margin-top: 22rpx;
+  padding: 26rpx;
+  border: 1rpx solid #d7e5df;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.78);
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20rpx;
+  }
+
+  &__label {
+    display: block;
+    color: #7b9189;
+    font-size: 20rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 5rpx;
+    color: #294a43;
+    font-size: 31rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 12rpx;
+    color: #71877f;
+    font-size: 22rpx;
+    line-height: 1.65;
+  }
+
+  &__submit {
+    width: 100%;
+    margin-top: 22rpx;
+    padding: 0;
+    border-radius: 18rpx;
+    background: #2f655b;
+    color: #f8fcfa;
+    font-size: 25rpx;
+    line-height: 78rpx;
+
+    &--secondary {
+      background: #e2eee9;
+      color: #315f55;
+    }
+  }
+}
+
+.security-field {
+  &__label {
+    display: block;
+    margin: 20rpx 0 9rpx;
+    color: #5a756d;
+    font-size: 22rpx;
+  }
+
+  &__input {
+    height: 76rpx;
+    padding: 0 18rpx;
+    border: 1rpx solid #d9e6e1;
+    border-radius: 16rpx;
+    background: #f7faf9;
+    color: #294a43;
+    font-size: 26rpx;
+    box-sizing: border-box;
+  }
+}
+
+.security-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.security-option {
+  margin: 0;
+  padding: 0 18rpx;
+  border: 1rpx solid #d6e4df;
+  border-radius: 999rpx;
+  background: #f6faf8;
+  color: #607a72;
+  font-size: 21rpx;
+  line-height: 54rpx;
+
+  &--active {
+    border-color: #6f9d90;
+    background: #dcece6;
+    color: #274f46;
+  }
+}
+
+.security-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 16rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 16rpx;
+  background: #eef5f2;
+  color: #58726a;
+  font-size: 22rpx;
+}
+
+.security-footnote {
+  display: block;
+  margin-top: 24rpx;
+  color: #95a59f;
+  font-size: 20rpx;
+  line-height: 1.6;
+  text-align: center;
+}

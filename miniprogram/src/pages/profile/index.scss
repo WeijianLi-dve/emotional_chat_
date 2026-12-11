@@ -167,6 +167,55 @@
   }
 }
 
+.profile-reminder {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin: 18rpx 30rpx 0;
+  padding: 22rpx;
+  border: 1rpx solid #d2e2db;
+  border-radius: 24rpx;
+  background: #e8f3ee;
+
+  &__main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__label {
+    display: block;
+    color: #799189;
+    font-size: 19rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 5rpx;
+    color: #294f47;
+    font-size: 27rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 5rpx;
+    color: #6f857e;
+    font-size: 21rpx;
+    line-height: 1.5;
+  }
+
+  button {
+    flex: none;
+    margin: 0;
+    padding: 0 18rpx;
+    border-radius: 999rpx;
+    background: #2f655b;
+    color: #f8fcfa;
+    font-size: 21rpx;
+    line-height: 58rpx;
+  }
+}
+
 .profile-today {
   margin-top: 18rpx;
   padding: 25rpx;
@@ -568,6 +617,28 @@
           background: #e4edf5;
           content: '';
           transform: translateX(-50%) rotate(45deg);
+        }
+      }
+    }
+
+    &--growth {
+      background: #e6f0eb;
+
+      view {
+        width: 26rpx;
+        height: 26rpx;
+        border: 3rpx solid #4f796e;
+        border-radius: 50%;
+        box-sizing: border-box;
+
+        &::after {
+          display: block;
+          width: 8rpx;
+          height: 8rpx;
+          margin: 6rpx;
+          border-radius: 50%;
+          background: #4f796e;
+          content: '';
         }
       }
     }

@@ -99,6 +99,46 @@ export default function SettingsPage() {
           <Button
             className='settings-row'
             hoverClass='settings-row--pressed'
+            onClick={() =>
+              Taro.navigateTo({
+                url: '/subpackages/personal/security/index'
+              })
+            }
+          >
+            <View className='settings-row__mark settings-row__mark--shield'>
+              <View />
+            </View>
+            <View className='settings-row__main'>
+              <Text className='settings-row__title'>账号安全</Text>
+              <Text className='settings-row__copy'>
+                应用锁、登录密码与自动续期
+              </Text>
+            </View>
+            <Text className='settings-row__arrow'>›</Text>
+          </Button>
+          <Button
+            className='settings-row'
+            hoverClass='settings-row--pressed'
+            onClick={() =>
+              Taro.navigateTo({
+                url: '/subpackages/personal/data-privacy/index'
+              })
+            }
+          >
+            <View className='settings-row__mark settings-row__mark--info'>
+              <Text>导</Text>
+            </View>
+            <View className='settings-row__main'>
+              <Text className='settings-row__title'>数据与账号</Text>
+              <Text className='settings-row__copy'>
+                导出个人数据或永久注销账号
+              </Text>
+            </View>
+            <Text className='settings-row__arrow'>›</Text>
+          </Button>
+          <Button
+            className='settings-row'
+            hoverClass='settings-row--pressed'
             onClick={() => setPrivacyVisible(true)}
           >
             <View className='settings-row__mark settings-row__mark--shield'>

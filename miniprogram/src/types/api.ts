@@ -4,10 +4,19 @@ export interface AuthUser {
   user_id: string
   username: string
   role?: string
+  is_active?: boolean
+  email?: string | null
+  phone?: string | null
+  email_verified?: boolean
+  phone_verified?: boolean
+  mfa_enabled?: boolean
+  sso_provider?: string | null
 }
 
 export interface AuthSession {
   access_token: string
+  access_token_expires_at?: string
+  refresh_token?: string
   token_type: string
   refresh_expires_at?: string
   user: AuthUser
@@ -366,6 +375,87 @@ export interface MemoryItem {
   sensitivity?: string
   expires_at?: string | null
   is_expired?: boolean
+}
+
+export interface MemoryPage {
+  memories: MemoryItem[]
+  total: number
+  type_counts: Record<string, number>
+  limit: number
+  offset: number
+  has_more: boolean
+  next_offset?: number | null
+  query?: string
+  type_filter?: string | null
+}
+
+export interface GrowthPlan {
+  plan_id: string
+  title: string
+  goal: string
+  motivation: string
+  status: 'active' | 'paused' | 'completed' | 'archived'
+  start_date?: string | null
+  target_date?: string | null
+  weekly_target: number
+  difficulty_level: string
+  adaptive_difficulty: boolean
+  latest_progress: number
+  latest_mood?: string | null
+  checkin_count: number
+  last_checkin_at?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+  completed_at?: string | null
+}
+
+export interface GrowthCheckinResult {
+  checkin_id: string
+  plan_id: string
+  progress: number
+  mood: string
+  note: string
+  incomplete_reason: string
+  difficulty_level: string
+  weekly_target: number
+  checkin_date: string
+}
+
+export interface GrowthReminder {
+  reminder_id: string
+  plan_id: string
+  plan_title?: string | null
+  schedule_time: string
+  frequency: 'once' | 'daily' | 'weekly'
+  quiet_start: string
+  quiet_end: string
+  external_channel: string
+  enabled: boolean
+  status: string
+  next_remind_at?: string | null
+  snooze_until?: string | null
+  last_sent_at?: string | null
+  created_at?: string | null
+}
+
+export interface WeeklyReport {
+  week_start: string
+  week_end: string
+  journal_entries: number
+  emotion_records: number
+  checkins: number
+  average_intensity: number
+  dominant_emotion?: string | null
+  emotion_distribution: Record<string, number>
+  average_progress: number
+  summary: string
+}
+
+export interface AppLockStatus {
+  enabled: boolean
+  biometric_enabled: boolean
+  has_pin: boolean
+  auto_lock_minutes: number
 }
 
 export interface MoodJournalEntry {

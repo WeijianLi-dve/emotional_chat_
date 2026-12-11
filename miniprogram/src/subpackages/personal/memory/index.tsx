@@ -4,7 +4,7 @@ import Taro, {
   usePageScroll,
   usePullDownRefresh
 } from '@tarojs/taro'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import BackToTopButton from '@/components/BackToTopButton'
 import ExternalLinkText from '@/components/ExternalLinkText'
 import {
@@ -13,7 +13,7 @@ import {
   confirmMemory,
   deleteMemory,
   friendlyError,
-  getMemories,
+  getMemoryPage,
   updateMemoryContent
 } from '@/services/api'
 import {
@@ -74,6 +74,11 @@ export default function MemoryPage() {
   const [memories, setMemories] = useState<MemoryItem[]>([])
   const [activeType, setActiveType] = useState('all')
   const [keyword, setKeyword] = useState('')
+  const [typeCounts, setTypeCounts] = useState<Record<string, number>>({})
+  const [totalMemories, setTotalMemories] = useState(0)
+  const [nextOffset, setNextOffset] = useState<number | null>(null)
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [expandedId, setExpandedId] = useState('')
   const [backToTopVisible, setBackToTopVisible] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -82,13 +87,17 @@ export default function MemoryPage() {
     Record<string, boolean>
   >({})
   const loadingRef = useRef(false)
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const routeToLogin = () => {
     clearAuth()
     Taro.reLaunch({ url: '/pages/login/index' })
   }
 
-  const load = async () => {
+  const load = async (
+    targetType = activeType,
+    targetKeyword = keyword
+  ) => {
     if (!getToken()) {
       routeToLogin()
       return
@@ -101,7 +110,17 @@ export default function MemoryPage() {
     setError('')
     setLocalPreferences(getPreferences())
     try {
-      setMemories(await getMemories(20))
+      const page = await getMemoryPage({
+        limit: 20,
+        offset: 0,
+        memoryType: targetType === 'all' ? undefined : targetType,
+        query: targetKeyword
+      })
+      setMemories(page.memories || [])
+      setTypeCounts(page.type_counts || {})
+      setTotalMemories(Number(page.total || 0))
+      setHasMore(Boolean(page.has_more))
+      setNextOffset(page.next_offset ?? null)
     } catch (loadError) {
       if (loadError instanceof ApiError && loadError.statusCode === 401) {
         routeToLogin()
@@ -116,12 +135,74 @@ export default function MemoryPage() {
   }
 
   useDidShow(() => {
-    void load()
+    void load('all', '')
   })
 
   usePullDownRefresh(() => {
     void load()
   })
+
+  useEffect(
+    () => () => {
+      if (searchTimerRef.current) {
+        clearTimeout(searchTimerRef.current)
+      }
+    },
+    []
+  )
+
+  const loadMore = async () => {
+    if (!hasMore || nextOffset === null || loadingMore) {
+      return
+    }
+    setLoadingMore(true)
+    try {
+      const page = await getMemoryPage({
+        limit: 20,
+        offset: nextOffset,
+        memoryType: activeType === 'all' ? undefined : activeType,
+        query: keyword
+      })
+      setMemories((previous) => {
+        const existing = new Set(
+          previous.map((item) => item.memory_id || item.id)
+        )
+        return [
+          ...previous,
+          ...(page.memories || []).filter(
+            (item) => !existing.has(item.memory_id || item.id)
+          )
+        ]
+      })
+      setTypeCounts(page.type_counts || {})
+      setTotalMemories(Number(page.total || 0))
+      setHasMore(Boolean(page.has_more))
+      setNextOffset(page.next_offset ?? null)
+    } catch (loadMoreError) {
+      Taro.showToast({
+        title: friendlyError(loadMoreError),
+        icon: 'none'
+      })
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const updateKeyword = (value: string) => {
+    setKeyword(value)
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current)
+    }
+    searchTimerRef.current = setTimeout(() => {
+      searchTimerRef.current = null
+      void load(activeType, value)
+    }, 320)
+  }
+
+  const selectType = (value: string) => {
+    setActiveType(value)
+    void load(value, keyword)
+  }
 
   usePageScroll(({ scrollTop }) => {
     const shouldShow = scrollTop > BACK_TO_TOP_THRESHOLD
@@ -150,6 +231,10 @@ export default function MemoryPage() {
     try {
       await clearMemories()
       setMemories([])
+      setTypeCounts({})
+      setTotalMemories(0)
+      setHasMore(false)
+      setNextOffset(null)
       setActiveType('all')
       setKeyword('')
       setExpandedId('')
@@ -158,15 +243,6 @@ export default function MemoryPage() {
       Taro.showToast({ title: friendlyError(clearError), icon: 'none' })
     }
   }
-
-  const typeCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    memories.forEach((memory) => {
-      const type = memoryType(memory)
-      counts[type] = (counts[type] || 0) + 1
-    })
-    return counts
-  }, [memories])
 
   const filters = useMemo(() => {
     const knownOrder = Object.keys(TYPE_META)
@@ -208,6 +284,10 @@ export default function MemoryPage() {
     (memory) => memory.user_confirmed
   ).length
   const visualNodes = memories.slice(0, 5)
+  const allMemoryCount = Object.values(typeCounts).reduce(
+    (total, count) => total + Number(count || 0),
+    0
+  )
 
   const toggleExpanded = (memory: MemoryItem, index: number) => {
     const id = memory.memory_id || memory.id || `memory-${index}`
@@ -265,11 +345,16 @@ export default function MemoryPage() {
       placeholderText: memoryDisplayText(memory, true),
       content: memoryDisplayText(memory, true),
       confirmText: '保存'
+    } as Taro.showModal.Option & {
+      editable?: boolean
+      placeholderText?: string
     })
     if (!result.confirm) {
       return
     }
-    const content = String(result.content || '').trim()
+    const content = String(
+      (result as unknown as { content?: string }).content || ''
+    ).trim()
     if (!content) {
       Taro.showToast({ title: '记忆内容不能为空', icon: 'none' })
       return
@@ -316,6 +401,18 @@ export default function MemoryPage() {
       setMemories((previous) =>
         previous.filter((item) => (item.memory_id || item.id) !== id)
       )
+      setTypeCounts((previous) => {
+        const next = { ...previous }
+        const removed = memories.find(
+          (item) => (item.memory_id || item.id) === id
+        )
+        const removedType = removed ? memoryType(removed) : ''
+        if (removedType && next[removedType]) {
+          next[removedType] = Math.max(0, next[removedType] - 1)
+        }
+        return next
+      })
+      setTotalMemories((current) => Math.max(0, current - 1))
       setExpandedId('')
       Taro.showToast({ title: '这条记忆已移除', icon: 'none' })
     } catch (deleteError) {
@@ -431,7 +528,10 @@ export default function MemoryPage() {
         )}
       </View>
 
-      {memories.length > 0 && (
+      {(memories.length > 0 ||
+        totalMemories > 0 ||
+        Boolean(keyword.trim()) ||
+        activeType !== 'all') && (
         <>
           <View className='memory-search'>
             <View className='memory-search__mark'>寻</View>
@@ -439,12 +539,15 @@ export default function MemoryPage() {
               className='memory-search__input'
               value={keyword}
               placeholder='找一段记忆'
-              onInput={(event) => setKeyword(event.detail.value)}
+              onInput={(event) => updateKeyword(event.detail.value)}
             />
             {keyword && (
               <Button
                 className='memory-search__clear'
-                onClick={() => setKeyword('')}
+                onClick={() => {
+                  setKeyword('')
+                  void load(activeType, '')
+                }}
               >
                 清空
               </Button>
@@ -455,9 +558,9 @@ export default function MemoryPage() {
               className={`memory-filter ${
                 activeType === 'all' ? 'memory-filter--active' : ''
               }`}
-              onClick={() => setActiveType('all')}
+              onClick={() => selectType('all')}
             >
-              全部 {memories.length}
+              全部 {allMemoryCount}
             </Button>
             {filters.map((filter) => (
               <Button
@@ -465,7 +568,7 @@ export default function MemoryPage() {
                 className={`memory-filter ${
                   activeType === filter.type ? 'memory-filter--active' : ''
                 }`}
-                onClick={() => setActiveType(filter.type)}
+                onClick={() => selectType(filter.type)}
               >
                 {filter.label} {filter.count}
               </Button>
@@ -476,6 +579,24 @@ export default function MemoryPage() {
 
       {loading && memories.length === 0 ? (
         <View className='memory-empty'>正在整理记忆</View>
+      ) : memories.length === 0 &&
+        (Boolean(keyword.trim()) || activeType !== 'all') ? (
+        <View className='memory-empty memory-empty--compact'>
+          <Text className='memory-empty__title'>没有找到这段记忆</Text>
+          <Text className='memory-empty__copy'>
+            换一个关键词，或切换记忆主题再看看。
+          </Text>
+          <Button
+            className='memory-empty__reset'
+            onClick={() => {
+              setKeyword('')
+              setActiveType('all')
+              void load('all', '')
+            }}
+          >
+            查看全部
+          </Button>
+        </View>
       ) : memories.length === 0 ? (
         <View className='memory-empty'>
           <View className='memory-empty__orbit'>
@@ -498,6 +619,7 @@ export default function MemoryPage() {
             onClick={() => {
               setKeyword('')
               setActiveType('all')
+              void load('all', '')
             }}
           >
             查看全部
@@ -617,6 +739,16 @@ export default function MemoryPage() {
               </View>
             )
           })}
+          {hasMore && (
+            <Button
+              className='memory-load-more'
+              loading={loadingMore}
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              加载更多记忆
+            </Button>
+          )}
         </View>
       )}
 
