@@ -272,3 +272,37 @@ def test_self_help_practice_session_persists_and_is_user_scoped(
 
     service.clear_practice_session("alice")
     assert service.get_practice_session("alice")["session"] is None
+
+
+def test_switching_practice_keeps_each_plan_progress(
+    isolated_session_factory,
+):
+    service = PersonalGrowthWorkspaceService()
+    service.save_practice_session(
+        "alice",
+        content_id="breathing_4_6",
+        total_seconds=180,
+        remaining_seconds=121,
+        status="paused",
+        deadline_at=None,
+    )
+    service.save_practice_session(
+        "alice",
+        content_id="grounding_54321",
+        total_seconds=240,
+        remaining_seconds=200,
+        status="paused",
+        deadline_at=None,
+    )
+
+    sessions = service.list_practice_sessions("alice")["sessions"]
+    by_content = {item["content_id"]: item for item in sessions}
+    assert by_content["breathing_4_6"]["remaining_seconds"] == 121
+    assert by_content["grounding_54321"]["remaining_seconds"] == 200
+
+    service.clear_practice_session(
+        "alice",
+        content_id="grounding_54321",
+    )
+    remaining = service.list_practice_sessions("alice")["sessions"]
+    assert [item["content_id"] for item in remaining] == ["breathing_4_6"]

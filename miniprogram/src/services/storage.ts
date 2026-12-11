@@ -85,14 +85,28 @@ function carePracticeKey(userId: string): string {
   return `${CARE_PRACTICE_KEY_PREFIX}:${userId}`
 }
 
-export function getCarePracticeSession(
+export function getCarePracticeSessions(
   userId: string
-): CarePracticeSession | null {
+): Record<string, CarePracticeSession> {
   if (!userId) {
-    return null
+    return {}
   }
   const value = Taro.getStorageSync(carePracticeKey(userId))
-  return isCarePracticeSession(value) ? value : null
+  if (isCarePracticeSession(value)) {
+    return { [value.contentId]: value }
+  }
+  if (!value || typeof value !== 'object') {
+    return {}
+  }
+  return Object.values(value).reduce<Record<string, CarePracticeSession>>(
+    (sessions, session) => {
+      if (isCarePracticeSession(session)) {
+        sessions[session.contentId] = session
+      }
+      return sessions
+    },
+    {}
+  )
 }
 
 export function saveCarePracticeSession(
@@ -102,14 +116,33 @@ export function saveCarePracticeSession(
   if (!userId) {
     return
   }
-  Taro.setStorageSync(carePracticeKey(userId), session)
+  Taro.setStorageSync(carePracticeKey(userId), {
+    ...getCarePracticeSessions(userId),
+    [session.contentId]: session
+  })
 }
 
-export function clearCarePracticeSession(userId: string): void {
+export function clearCarePracticeSession(
+  userId: string,
+  contentId?: string
+): void {
   if (!userId) {
     return
   }
-  Taro.removeStorageSync(carePracticeKey(userId))
+  if (!contentId) {
+    Taro.removeStorageSync(carePracticeKey(userId))
+    return
+  }
+  const sessions = getCarePracticeSessions(userId)
+  if (!sessions[contentId]) {
+    return
+  }
+  delete sessions[contentId]
+  if (Object.keys(sessions).length === 0) {
+    Taro.removeStorageSync(carePracticeKey(userId))
+  } else {
+    Taro.setStorageSync(carePracticeKey(userId), sessions)
+  }
 }
 
 export function getPreferences(): AppPreferences {

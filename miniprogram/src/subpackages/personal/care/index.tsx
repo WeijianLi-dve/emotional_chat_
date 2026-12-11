@@ -12,7 +12,7 @@ import {
   clearRemoteSelfCarePracticeSession,
   friendlyError,
   getPersonalDashboard,
-  getRemoteSelfCarePracticeSession,
+  getRemoteSelfCarePracticeSessions,
   getSelfCareLibrary,
   recordSelfCarePractice,
   saveRemoteSelfCarePracticeSession
@@ -20,7 +20,7 @@ import {
 import {
   clearCarePracticeSession,
   clearAuth,
-  getCarePracticeSession,
+  getCarePracticeSessions,
   getStoredUser,
   getToken,
   saveCarePracticeSession,
@@ -116,6 +116,7 @@ export default function CarePage() {
   const [backToTopVisible, setBackToTopVisible] = useState(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const sessionRef = useRef<CarePracticeSession | null>(null)
+  const sessionsRef = useRef<Record<string, CarePracticeSession>>({})
   const activeItemRef = useRef<SelfCareItem | null>(null)
   const completionStartedRef = useRef(false)
   const recordingRef = useRef(false)
@@ -142,12 +143,15 @@ export default function CarePage() {
   const currentUserId = () => getStoredUser()?.user_id || ''
 
   const syncRemotePracticeSession = (
-    next: CarePracticeSession | null
+    next: CarePracticeSession | null,
+    contentId = ''
   ): Promise<void> => {
     const task = remoteSyncQueueRef.current.then(async () => {
       try {
         if (!next) {
-          await clearRemoteSelfCarePracticeSession()
+          if (contentId) {
+            await clearRemoteSelfCarePracticeSession(contentId)
+          }
           return
         }
         await saveRemoteSelfCarePracticeSession({
@@ -169,23 +173,37 @@ export default function CarePage() {
   }
 
   const updatePracticeSession = (
-    next: CarePracticeSession | null,
+    next: CarePracticeSession,
     persist = true,
     syncRemote = true
   ) => {
+    sessionsRef.current[next.contentId] = next
     sessionRef.current = next
     setPracticeSession(next)
     const userId = currentUserId()
     if (!userId) {
       return
     }
-    if (next && persist) {
+    if (persist) {
       saveCarePracticeSession(userId, next)
-    } else if (!next) {
-      clearCarePracticeSession(userId)
     }
     if (syncRemote) {
       void syncRemotePracticeSession(next)
+    }
+  }
+
+  const removePracticeSession = (contentId: string, syncRemote = true) => {
+    delete sessionsRef.current[contentId]
+    const userId = currentUserId()
+    if (userId) {
+      clearCarePracticeSession(userId, contentId)
+    }
+    if (sessionRef.current?.contentId === contentId) {
+      sessionRef.current = null
+      setPracticeSession(null)
+    }
+    if (syncRemote) {
+      void syncRemotePracticeSession(null, contentId)
     }
   }
 
@@ -219,16 +237,32 @@ export default function CarePage() {
 
   const restoreSavedPractice = (
     items: SelfCareItem[],
-    remoteSession?: SelfCarePracticeSession | null
+    remoteSessions?: SelfCarePracticeSession[]
   ) => {
     if (restoreAttemptedRef.current || activeItemRef.current) {
       return
     }
     restoreAttemptedRef.current = true
     const userId = currentUserId()
-    const saved = remoteSession
-      ? fromRemotePracticeSession(remoteSession)
-      : getCarePracticeSession(userId)
+    const localSessions = Object.values(getCarePracticeSessions(userId))
+    const candidateSessions =
+      remoteSessions && remoteSessions.length > 0
+        ? remoteSessions.map(fromRemotePracticeSession)
+        : localSessions
+    const availableContentIds = new Set(
+      items.map((item) => item.content_id)
+    )
+    sessionsRef.current = candidateSessions.reduce<
+      Record<string, CarePracticeSession>
+    >((sessions, session) => {
+      if (availableContentIds.has(session.contentId)) {
+        sessions[session.contentId] = session
+      }
+      return sessions
+    }, {})
+    const saved = Object.values(sessionsRef.current).sort(
+      (left, right) => right.updatedAt - left.updatedAt
+    )[0]
     if (!saved) {
       return
     }
@@ -236,7 +270,6 @@ export default function CarePage() {
       (candidate) => candidate.content_id === saved.contentId
     )
     if (!item) {
-      clearCarePracticeSession(userId)
       return
     }
     const restored = restoreCarePractice(saved)
@@ -263,7 +296,7 @@ export default function CarePage() {
       await Promise.allSettled([
         getPersonalDashboard(),
         getSelfCareLibrary(),
-        getRemoteSelfCarePracticeSession()
+        getRemoteSelfCarePracticeSessions()
       ])
     if (
       (dashboardResult.status === 'rejected' &&
@@ -327,7 +360,10 @@ export default function CarePage() {
     setActiveItem(item)
     setRestoredPractice(false)
     completionStartedRef.current = false
-    if (!current || current.contentId !== item.content_id) {
+    const existing = sessionsRef.current[item.content_id]
+    if (existing) {
+      updatePracticeSession(existing, false, false)
+    } else {
       updatePracticeSession(
         createCarePracticeSession(item.content_id, item.duration_seconds)
       )
@@ -397,8 +433,8 @@ export default function CarePage() {
       setLastSavedRecord(recorded)
       activeItemRef.current = null
       setActiveItem(null)
-      updatePracticeSession(null, true, false)
-      await syncRemotePracticeSession(null)
+      removePracticeSession(item.content_id, false)
+      await syncRemotePracticeSession(null, item.content_id)
       Taro.showToast({
         title: '已保存到我的工具箱',
         icon: 'none'
@@ -430,6 +466,7 @@ export default function CarePage() {
         return
       }
       const next = tickCarePractice(current)
+      sessionsRef.current[next.contentId] = next
       sessionRef.current = next
       setPracticeSession(next)
       if (next.remainingSeconds > 0 && next.remainingSeconds % 10 === 0) {

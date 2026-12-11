@@ -18,6 +18,7 @@ import type {
   SafetyPlanPayload,
   SelfCareLibrary,
   SelfCarePracticeSession,
+  SelfCarePracticeSessionListResponse,
   SelfCarePracticeSessionPayload,
   SelfCarePracticeSessionResponse,
   SelfCarePracticePayload,
@@ -282,11 +283,13 @@ export async function getSelfCareLibrary(): Promise<SelfCareLibrary> {
   return request<SelfCareLibrary>('/growth/library')
 }
 
-export async function getRemoteSelfCarePracticeSession(): Promise<SelfCarePracticeSession | null> {
-  const response = await request<SelfCarePracticeSessionResponse>(
-    '/growth/library/practice-session'
+export async function getRemoteSelfCarePracticeSessions(): Promise<
+  SelfCarePracticeSession[]
+> {
+  const response = await request<SelfCarePracticeSessionListResponse>(
+    '/growth/library/practice-sessions'
   )
-  return response.session
+  return response.sessions || []
 }
 
 export async function saveRemoteSelfCarePracticeSession(
@@ -302,10 +305,17 @@ export async function saveRemoteSelfCarePracticeSession(
   return response.session
 }
 
-export async function clearRemoteSelfCarePracticeSession(): Promise<void> {
-  await request('/growth/library/practice-session', {
-    method: 'DELETE'
-  })
+export async function clearRemoteSelfCarePracticeSession(
+  contentId: string
+): Promise<void> {
+  await request(
+    `/growth/library/practice-session?content_id=${encodeURIComponent(
+      contentId
+    )}`,
+    {
+      method: 'DELETE'
+    }
+  )
 }
 
 export async function recordSelfCarePractice(

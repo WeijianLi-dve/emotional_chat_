@@ -414,6 +414,13 @@ async def get_self_help_practice_session(request: Request):
     )
 
 
+@router.get("/library/practice-sessions")
+async def list_self_help_practice_sessions(request: Request):
+    return personal_growth_workspace_service.list_practice_sessions(
+        get_current_user_id(request)
+    )
+
+
 @router.put("/library/practice-session")
 async def save_self_help_practice_session(
     payload: SelfHelpPracticeSessionRequest,
@@ -435,9 +442,13 @@ async def save_self_help_practice_session(
 
 
 @router.delete("/library/practice-session")
-async def clear_self_help_practice_session(request: Request):
+async def clear_self_help_practice_session(
+    request: Request,
+    content_id: Optional[str] = None,
+):
     personal_growth_workspace_service.clear_practice_session(
-        get_current_user_id(request)
+        get_current_user_id(request),
+        content_id=content_id,
     )
     return {"cleared": True}
 

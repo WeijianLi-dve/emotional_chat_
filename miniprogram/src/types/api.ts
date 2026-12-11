@@ -156,6 +156,10 @@ export interface SelfCarePracticeSessionResponse {
   session: SelfCarePracticeSession | null
 }
 
+export interface SelfCarePracticeSessionListResponse {
+  sessions: SelfCarePracticeSession[]
+}
+
 export interface SelfCarePracticeSessionPayload {
   content_id: string
   total_seconds: number

@@ -476,17 +476,19 @@ class PersonalGrowthWorkspaceService:
             db.db.commit()
             return {"content_id": content_id, "favorite": favorite}
 
-    def get_practice_session(self, user_id: str) -> Dict[str, Any]:
+    def list_practice_sessions(self, user_id: str) -> Dict[str, Any]:
         with DatabaseManager() as db:
-            row = (
+            rows = (
                 db.db.query(SelfHelpPracticeSession)
                 .filter(SelfHelpPracticeSession.user_id == user_id)
-                .first()
+                .order_by(SelfHelpPracticeSession.updated_at.desc())
+                .all()
             )
-            if not row:
-                return {"session": None}
-            if row.status == "running" and row.deadline_at:
-                now = datetime.utcnow()
+            now = datetime.utcnow()
+            changed = False
+            for row in rows:
+                if row.status != "running" or not row.deadline_at:
+                    continue
                 remaining = max(
                     0,
                     int((row.deadline_at - now).total_seconds() + 0.999),
@@ -502,9 +504,20 @@ class PersonalGrowthWorkspaceService:
                 row.status = "paused"
                 row.deadline_at = None
                 row.updated_at = now
+                changed = True
+            if changed:
                 db.db.commit()
-                db.db.refresh(row)
-            return {"session": self._serialize_practice_session(row)}
+                for row in rows:
+                    db.db.refresh(row)
+            return {
+                "sessions": [
+                    self._serialize_practice_session(row) for row in rows
+                ]
+            }
+
+    def get_practice_session(self, user_id: str) -> Dict[str, Any]:
+        sessions = self.list_practice_sessions(user_id)["sessions"]
+        return {"session": sessions[0] if sessions else None}
 
     def save_practice_session(
         self,
@@ -529,7 +542,10 @@ class PersonalGrowthWorkspaceService:
         with DatabaseManager() as db:
             row = (
                 db.db.query(SelfHelpPracticeSession)
-                .filter(SelfHelpPracticeSession.user_id == user_id)
+                .filter(
+                    SelfHelpPracticeSession.user_id == user_id,
+                    SelfHelpPracticeSession.content_id == content_id,
+                )
                 .first()
             )
             if not row:
@@ -546,15 +562,24 @@ class PersonalGrowthWorkspaceService:
             db.db.refresh(row)
             return {"session": self._serialize_practice_session(row)}
 
-    def clear_practice_session(self, user_id: str) -> None:
+    def clear_practice_session(
+        self,
+        user_id: str,
+        *,
+        content_id: Optional[str] = None,
+    ) -> None:
         with DatabaseManager() as db:
-            row = (
-                db.db.query(SelfHelpPracticeSession)
-                .filter(SelfHelpPracticeSession.user_id == user_id)
-                .first()
+            query = db.db.query(SelfHelpPracticeSession).filter(
+                SelfHelpPracticeSession.user_id == user_id
             )
-            if row:
+            if content_id:
+                query = query.filter(
+                    SelfHelpPracticeSession.content_id == content_id
+                )
+            rows = query.all()
+            for row in rows:
                 db.db.delete(row)
+            if rows:
                 db.db.commit()
 
     def record_practice(

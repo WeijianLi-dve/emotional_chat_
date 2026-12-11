@@ -1233,12 +1233,19 @@ class SelfHelpPracticeRecord(Base):
 
 
 class SelfHelpPracticeSession(Base):
-    """Latest resumable self-help timer state for one user."""
+    """Resumable self-help timer state for each user and practice."""
 
     __tablename__ = "self_help_practice_sessions"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "content_id",
+            name="uq_self_help_practice_sessions_user_content",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(String(100), unique=True, index=True, nullable=False)
+    user_id = Column(String(100), index=True, nullable=False)
     content_id = Column(String(100), index=True, nullable=False)
     total_seconds = Column(Integer, default=0, nullable=False)
     remaining_seconds = Column(Integer, default=0, nullable=False)
