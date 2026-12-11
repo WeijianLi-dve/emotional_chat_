@@ -119,7 +119,7 @@ function AuthenticatedApp({ user, onLogout }) {
   const isAdmin = ['admin', 'super_admin'].includes(user.role);
   useProactiveCare(currentUserId);
   const { t, toggleLocale, locale } = useLocale();
-  const { message: uiMessage } = useAppFeedback();
+  const { message: uiMessage, confirm: uiConfirm } = useAppFeedback();
   const {
     largeText,
     highContrast,
@@ -387,9 +387,16 @@ function AuthenticatedApp({ user, onLogout }) {
     );
   }, []);
 
-  const handleDeleteOfflineDraft = useCallback((draftId) => {
+  const handleDeleteOfflineDraft = useCallback(async (draftId) => {
+    const accepted = await uiConfirm({
+      title: '删除这条离线草稿？',
+      content: '草稿正文会从本机删除，且无法恢复。',
+      okText: '删除草稿',
+      danger: true,
+    });
+    if (!accepted) return;
     setOfflineDrafts(removeOfflineDraft(currentUserId, draftId));
-  }, [currentUserId]);
+  }, [currentUserId, uiConfirm]);
 
   const handleRetryOfflineDraft = useCallback(async (draft) => {
     if (!online) {

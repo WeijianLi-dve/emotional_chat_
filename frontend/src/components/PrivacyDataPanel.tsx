@@ -646,6 +646,13 @@ const PrivacyDataPanel = ({
   const resolveConflict = async (conflict, strategy) => {
     const keep = strategy === 'newer' ? conflict.newer : conflict.older;
     const remove = strategy === 'newer' ? conflict.older : conflict.newer;
+    const accepted = await confirm({
+      title: '合并并移除一条冲突记忆？',
+      content: '系统会保留你选择的一条记忆，并移除另一条冲突记忆；该操作无法恢复。',
+      okText: '确认合并',
+      danger: true,
+    });
+    if (!accepted) return;
     setBusy(`conflict-${conflict.newer.id}`);
     try {
       await ChatAPI.batchReviewMemories(userId, {

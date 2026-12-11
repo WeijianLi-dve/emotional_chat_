@@ -135,6 +135,9 @@ test('today dashboard can remove a favorite from its source card', async () => {
       name: '取消收藏：一段想再次查看的回答',
     })
   );
+  fireEvent.click(
+    await screen.findByRole('button', { name: '取消收藏' })
+  );
 
   await waitFor(() =>
     expect(ChatAPI.togglePersonalFavorite).toHaveBeenCalledWith({

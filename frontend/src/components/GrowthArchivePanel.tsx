@@ -228,7 +228,7 @@ const PERIOD_OPTIONS = [
 ];
 
 const GrowthArchivePanel = ({ userId }) => {
-  const { message } = useAppFeedback();
+  const { message, confirm } = useAppFeedback();
   const [granularity, setGranularity] = useState('month');
   const [archive, setArchive] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -304,6 +304,13 @@ const GrowthArchivePanel = ({ userId }) => {
   };
 
   const remove = async (eventId) => {
+    const accepted = await confirm({
+      title: '删除这条成长事件？',
+      content: '删除后，该事件会从你的成长时间线中移除，且无法恢复。',
+      okText: '删除事件',
+      danger: true,
+    });
+    if (!accepted) return;
     await ChatAPI.deleteGrowthTimelineEvent(eventId);
     message.success('成长事件已删除。');
     await load();

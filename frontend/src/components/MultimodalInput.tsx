@@ -153,7 +153,7 @@ const InfoText = styled.div`
 `;
 
 const MultimodalInput = ({ onSend, disabled }) => {
-  const { message } = useAppFeedback();
+  const { message, confirm } = useAppFeedback();
   const [text, setText] = useState('');
   const [images, setImages] = useState<
     Array<{ file: File; url: string | ArrayBuffer | null }>
@@ -227,7 +227,14 @@ const MultimodalInput = ({ onSend, disabled }) => {
   };
 
   // 取消录音
-  const cancelRecording = () => {
+  const cancelRecording = async () => {
+    const accepted = await confirm({
+      title: '删除这段录音？',
+      content: '录音会从当前待发送内容中移除，且无法恢复。',
+      okText: '删除录音',
+      danger: true,
+    });
+    if (!accepted) return;
     stopRecording();
     setAudioBlob(null);
     setAudioUrl(null);
@@ -251,7 +258,14 @@ const MultimodalInput = ({ onSend, disabled }) => {
   };
 
   // 删除图片
-  const removeImage = (index) => {
+  const removeImage = async (index) => {
+    const accepted = await confirm({
+      title: '移除这张图片？',
+      content: '图片会从当前待发送内容中移除，需要时可以重新选择。',
+      okText: '移除图片',
+      danger: true,
+    });
+    if (!accepted) return;
     setImages(prev => prev.filter((_, i) => i !== index));
   };
 
@@ -366,7 +380,7 @@ const MultimodalInput = ({ onSend, disabled }) => {
                 src={typeof img.url === 'string' ? img.url : ''}
                 alt={`Preview ${index}`}
               />
-              <button onClick={() => removeImage(index)}>×</button>
+              <button onClick={() => void removeImage(index)}>×</button>
             </ImagePreview>
           ))}
         </MediaPreview>
@@ -384,7 +398,7 @@ const MultimodalInput = ({ onSend, disabled }) => {
             播放
           </Button>
           <Button
-            onClick={cancelRecording}
+            onClick={() => void cancelRecording()}
             style={{ padding: '4px 8px', fontSize: '12px', background: '#ef4444', color: 'white' }}
           >
             删除

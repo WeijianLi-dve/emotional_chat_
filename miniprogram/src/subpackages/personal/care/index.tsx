@@ -2,27 +2,29 @@ import { Button, Text, View } from '@tarojs/components'
 import Taro, {
   useDidHide,
   useDidShow,
+  usePageScroll,
   usePullDownRefresh
 } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
+import BackToTopButton from '@/components/BackToTopButton'
 import {
   ApiError,
   friendlyError,
   getPersonalDashboard,
   getSelfCareLibrary,
   recordSelfCarePractice
-} from '../../services/api'
+} from '@/services/api'
 import {
   clearAuth,
   getToken,
   setActiveSessionId
-} from '../../services/storage'
+} from '@/services/storage'
 import type {
   EmotionDashboard,
   SelfCareItem,
   SelfCareLibrary
-} from '../../types/api'
-import { emotionLabel } from '../../utils/format'
+} from '@/types/api'
+import { emotionLabel } from '@/utils/format'
 import './index.scss'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -43,6 +45,7 @@ const FEATURED_ORDER = [
   'social_connection',
   'mood_template_daily'
 ]
+const BACK_TO_TOP_THRESHOLD = 520
 
 function formatDuration(seconds: number): string {
   if (seconds < 60) {
@@ -60,6 +63,7 @@ export default function CarePage() {
   const [recording, setRecording] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [backToTopVisible, setBackToTopVisible] = useState(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const deadlineRef = useRef(0)
   const startedAtRef = useRef(0)
@@ -137,6 +141,13 @@ export default function CarePage() {
     stopTimer()
   })
 
+  usePageScroll(({ scrollTop }) => {
+    const shouldShow = scrollTop > BACK_TO_TOP_THRESHOLD
+    setBackToTopVisible((current) =>
+      current === shouldShow ? current : shouldShow
+    )
+  })
+
   const openItem = (item: SelfCareItem) => {
     if (running && activeItem?.content_id !== item.content_id) {
       stopTimer()
@@ -144,6 +155,12 @@ export default function CarePage() {
     setActiveItem(item)
     setRemainingSeconds(item.duration_seconds)
     activeDurationRef.current = item.duration_seconds
+    setTimeout(() => {
+      void Taro.pageScrollTo({
+        selector: '#active-care-practice',
+        duration: 260
+      })
+    }, 40)
   }
 
   const finishPractice = async (completed: boolean) => {
@@ -237,6 +254,14 @@ export default function CarePage() {
     Taro.switchTab({ url: '/pages/chat/index' })
   }
 
+  const backToTop = async () => {
+    setBackToTopVisible(false)
+    await Taro.pageScrollTo({
+      scrollTop: 0,
+      duration: 300
+    })
+  }
+
   const orderedItems = [...(library?.items || [])].sort((left, right) => {
     const leftIndex = FEATURED_ORDER.indexOf(left.content_id)
     const rightIndex = FEATURED_ORDER.indexOf(right.content_id)
@@ -300,56 +325,8 @@ export default function CarePage() {
         <Text className='care-section-heading__hint'>点一个开始</Text>
       </View>
 
-      {loading && !library ? (
-        <View className='care-loading'>正在整理工具箱</View>
-      ) : (
-        <View className='care-tools'>
-          {orderedItems.length === 0 ? (
-            <View className='care-empty'>
-              <Text className='care-empty__title'>工具箱还在整理</Text>
-              <Text className='care-empty__copy'>
-                稍后下拉刷新。你也可以先回到聊天，说说此刻的感受。
-              </Text>
-              <Button className='care-empty__action' onClick={continueLatest}>
-                回到聊天
-              </Button>
-            </View>
-          ) : (
-            orderedItems.map((item) => (
-              <Button
-                key={item.content_id}
-                className={`care-tool ${
-                  activeItem?.content_id === item.content_id
-                    ? 'care-tool--selected'
-                    : ''
-                }`}
-                hoverClass='care-tool--pressed'
-                onClick={() => openItem(item)}
-              >
-                <View
-                  className={`care-tool__mark care-tool__mark--${item.category}`}
-                >
-                  {(CATEGORY_LABELS[item.category] || '伴').slice(0, 1)}
-                </View>
-                <Text className='care-tool__category'>
-                  {CATEGORY_LABELS[item.category] || '练习'}
-                </Text>
-                <Text className='care-tool__title'>{item.title}</Text>
-                <Text className='care-tool__copy'>{item.description}</Text>
-                <View className='care-tool__meta'>
-                  <Text>{formatDuration(item.duration_seconds)}</Text>
-                  {item.history.count > 0 && (
-                    <Text>练过 {item.history.count} 次</Text>
-                  )}
-                </View>
-              </Button>
-            ))
-          )}
-        </View>
-      )}
-
       {activeItem && (
-        <View className='care-practice'>
+        <View id='active-care-practice' className='care-practice'>
           <View className='care-practice__top'>
             <View>
               <Text className='care-practice__kicker'>
@@ -411,9 +388,62 @@ export default function CarePage() {
         </View>
       )}
 
+      {loading && !library ? (
+        <View className='care-loading'>正在整理工具箱</View>
+      ) : (
+        <View className='care-tools'>
+          {orderedItems.length === 0 ? (
+            <View className='care-empty'>
+              <Text className='care-empty__title'>工具箱还在整理</Text>
+              <Text className='care-empty__copy'>
+                稍后下拉刷新。你也可以先回到聊天，说说此刻的感受。
+              </Text>
+              <Button className='care-empty__action' onClick={continueLatest}>
+                回到聊天
+              </Button>
+            </View>
+          ) : (
+            orderedItems.map((item) => (
+              <Button
+                key={item.content_id}
+                className={`care-tool ${
+                  activeItem?.content_id === item.content_id
+                    ? 'care-tool--selected'
+                    : ''
+                }`}
+                hoverClass='care-tool--pressed'
+                onClick={() => openItem(item)}
+              >
+                <View
+                  className={`care-tool__mark care-tool__mark--${item.category}`}
+                >
+                  {(CATEGORY_LABELS[item.category] || '伴').slice(0, 1)}
+                </View>
+                <Text className='care-tool__category'>
+                  {CATEGORY_LABELS[item.category] || '练习'}
+                </Text>
+                <Text className='care-tool__title'>{item.title}</Text>
+                <Text className='care-tool__copy'>{item.description}</Text>
+                <View className='care-tool__meta'>
+                  <Text>{formatDuration(item.duration_seconds)}</Text>
+                  {item.history.count > 0 && (
+                    <Text>练过 {item.history.count} 次</Text>
+                  )}
+                </View>
+              </Button>
+            ))
+          )}
+        </View>
+      )}
+
       <Text className='care-footnote'>
         自助练习用于稳定与觉察，不替代医疗诊断或专业心理治疗。
       </Text>
+
+      <BackToTopButton
+        visible={backToTopVisible}
+        onClick={() => void backToTop()}
+      />
     </View>
   )
 }

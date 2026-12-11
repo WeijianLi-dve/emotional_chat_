@@ -1,16 +1,16 @@
 import { Button, Text, View } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { useState } from 'react'
-import PrivacySheet from '../../components/PrivacySheet'
+import PrivacySheet from '@/components/PrivacySheet'
 import {
   ApiError,
   currentUser,
   friendlyError,
   getMe,
   logout
-} from '../../services/api'
-import { clearAuth, getToken } from '../../services/storage'
-import type { AuthUser } from '../../types/api'
+} from '@/services/api'
+import { clearAuth, getToken } from '@/services/storage'
+import type { AuthUser } from '@/types/api'
 import './index.scss'
 
 export default function SettingsPage() {

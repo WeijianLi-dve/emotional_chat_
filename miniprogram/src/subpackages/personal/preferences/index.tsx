@@ -6,12 +6,12 @@ import {
   friendlyError,
   getEmojiReplyPreference,
   updateEmojiReplyPreference
-} from '../../services/api'
-import { getPreferences, getToken, setPreferences } from '../../services/storage'
+} from '@/services/api'
+import { getPreferences, getToken, setPreferences } from '@/services/storage'
 import type {
   AppPreferences,
   ConversationMode
-} from '../../types/api'
+} from '@/types/api'
 import './index.scss'
 
 const CONVERSATION_MODES: Array<{

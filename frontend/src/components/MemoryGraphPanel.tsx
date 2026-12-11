@@ -711,6 +711,15 @@ const MemoryGraphPanel = ({ isOpen, onClose, userId, messages = [] }) => {
 
   const toggleMemoryFavorite = async (resourceId, title, summary) => {
     const isFavorite = favoriteKeys.includes(String(resourceId));
+    if (isFavorite) {
+      const accepted = await confirm({
+        title: '取消收藏这条记忆？',
+        content: '只会从收藏夹移出，原始记忆不会被删除。',
+        okText: '取消收藏',
+        danger: true,
+      });
+      if (!accepted) return;
+    }
     try {
       const result = await ChatAPI.togglePersonalFavorite({
         resource_type: 'memory',
@@ -730,8 +739,32 @@ const MemoryGraphPanel = ({ isOpen, onClose, userId, messages = [] }) => {
     }
   };
 
+  const deleteSummary = async (summaryItem) => {
+    const accepted = await confirm({
+      title: '删除这条长期记忆摘要？',
+      content: '摘要删除后无法恢复，原始记忆不会因此被删除。',
+      okText: '删除摘要',
+      danger: true,
+    });
+    if (!accepted) return;
+    try {
+      await ChatAPI.deleteMemorySummary(summaryItem.summary_id);
+      message.success('长期记忆摘要已删除。');
+      await load();
+    } catch (error) {
+      message.error(error.response?.data?.detail || '删除摘要失败。');
+    }
+  };
+
   const mergeNodes = async () => {
     if (mergeSelection.length !== 2) return;
+    const accepted = await confirm({
+      title: '合并并移除所选记忆节点？',
+      content: '系统会保留一条记忆并移除另一条，此操作无法恢复。',
+      okText: '确认合并',
+      danger: true,
+    });
+    if (!accepted) return;
     await ChatAPI.batchReviewMemories(userId, {
       delete_ids: [],
       confirm_ids: [],
@@ -990,12 +1023,7 @@ const MemoryGraphPanel = ({ isOpen, onClose, userId, messages = [] }) => {
                             <button
                               type="button"
                               className="danger"
-                              onClick={async () => {
-                                await ChatAPI.deleteMemorySummary(
-                                  item.summary_id
-                                );
-                                await load();
-                              }}
+                              onClick={() => deleteSummary(item)}
                             >
                               <Trash2 size={11} /> 删除
                             </button>

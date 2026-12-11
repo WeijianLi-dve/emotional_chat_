@@ -4,20 +4,20 @@ import Taro, {
   usePullDownRefresh
 } from '@tarojs/taro'
 import { useMemo, useRef, useState } from 'react'
-import ExternalLinkText from '../../components/ExternalLinkText'
+import ExternalLinkText from '@/components/ExternalLinkText'
 import {
   ApiError,
   friendlyError,
   getPersonalFavorites,
   togglePersonalFavorite
-} from '../../services/api'
+} from '@/services/api'
 import {
   clearAuth,
   getToken,
   setActiveSessionId
-} from '../../services/storage'
-import type { FavoriteItem, FavoritePage } from '../../types/api'
-import { formatSessionTime } from '../../utils/format'
+} from '@/services/storage'
+import type { FavoriteItem, FavoritePage } from '@/types/api'
+import { formatSessionTime } from '@/utils/format'
 import './index.scss'
 
 const TYPE_LABELS: Record<string, string> = {
@@ -163,6 +163,15 @@ export default function FavoritesPage() {
 
   const removeFavorite = async (item: FavoriteItem) => {
     if (busyId) {
+      return
+    }
+    const confirmation = await Taro.showModal({
+      title: '取消这条收藏？',
+      content: '只会从收藏夹移出，不会删除原始回答、记忆或其他数据。',
+      confirmText: '取消收藏',
+      confirmColor: '#A35449'
+    })
+    if (!confirmation.confirm) {
       return
     }
     setBusyId(item.favorite_id)

@@ -10,6 +10,7 @@ import {
   normalizeExternalUrl,
   splitLinkText
 } from '../src/utils/links'
+import { parseApiDate } from '../src/utils/format'
 
 function encode(value: string): Uint8Array {
   return new TextEncoder().encode(value)
@@ -99,5 +100,9 @@ assert.deepEqual(
 )
 assert.equal(containsExternalLink('没有链接的回答'), false)
 assert.equal(normalizeExternalUrl('javascript:alert(1)'), null)
+assert.equal(
+  parseApiDate('2026-12-10T20:48:00').toISOString(),
+  '2026-12-10T20:48:00.000Z'
+)
 
 console.log('parser tests passed')

@@ -5,26 +5,27 @@ import Taro, {
   usePullDownRefresh
 } from '@tarojs/taro'
 import { useMemo, useRef, useState } from 'react'
-import ExternalLinkText from '../../components/ExternalLinkText'
+import BackToTopButton from '@/components/BackToTopButton'
+import ExternalLinkText from '@/components/ExternalLinkText'
 import {
   ApiError,
   clearMemories,
   friendlyError,
   getMemories
-} from '../../services/api'
+} from '@/services/api'
 import {
   clearAuth,
   getPreferences,
   getToken,
   setPreferences
-} from '../../services/storage'
-import type { AppPreferences, MemoryItem } from '../../types/api'
-import { emotionLabel, formatSessionTime } from '../../utils/format'
+} from '@/services/storage'
+import type { AppPreferences, MemoryItem } from '@/types/api'
+import { emotionLabel, formatSessionTime } from '@/utils/format'
 import {
   memoryDisplayText,
   memorySearchText,
   memorySummaryText
-} from '../../utils/memory'
+} from '@/utils/memory'
 import './index.scss'
 
 const TYPE_META: Record<
@@ -130,22 +131,14 @@ export default function MemoryPage() {
   }
 
   const removeMemories = async () => {
-    const first = await Taro.showModal({
-      title: '清除长期记忆？',
-      content: '系统会删除已有长期记忆，但历史会话不会被删除。此操作无法恢复。',
-      confirmText: '继续',
+    const confirmation = await Taro.showModal({
+      title: '清除全部长期记忆？',
+      content:
+        '心屿将不再依据这些记忆理解你。历史会话不会被删除，但本次清除无法恢复。',
+      confirmText: '确认清除',
       confirmColor: '#A35449'
     })
-    if (!first.confirm) {
-      return
-    }
-    const second = await Taro.showModal({
-      title: '确认清除',
-      content: '清除后，心屿将不再依据这些记忆理解你。',
-      confirmText: '清除记忆',
-      confirmColor: '#A35449'
-    })
-    if (!second.confirm) {
+    if (!confirmation.confirm) {
       return
     }
     try {
@@ -471,17 +464,10 @@ export default function MemoryPage() {
         </View>
       )}
 
-      {backToTopVisible && (
-        <Button
-          className='memory-backtop'
-          hoverClass='memory-backtop--pressed'
-          ariaLabel='回到页面顶部'
-          onClick={() => void backToTop()}
-        >
-          <View className='memory-backtop__icon' />
-          <Text className='memory-backtop__label'>顶部</Text>
-        </Button>
-      )}
+      <BackToTopButton
+        visible={backToTopVisible}
+        onClick={() => void backToTop()}
+      />
     </View>
   )
 }

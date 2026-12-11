@@ -602,7 +602,7 @@ export default function ChatPage() {
       setIncognito(false)
       resetConversation()
     }
-    Taro.navigateTo({ url: '/pages/sessions/index' })
+    Taro.navigateTo({ url: '/subpackages/personal/sessions/index' })
   }
 
   const resolveCurrentLocation = async (
@@ -995,6 +995,17 @@ export default function ChatPage() {
     }
     const resourceId = String(message.dbId)
     const isFavorite = favoriteMessageIds.includes(resourceId)
+    if (isFavorite) {
+      const confirmation = await Taro.showModal({
+        title: '取消收藏这条回答？',
+        content: '回答只会从收藏夹移出，原始对话内容不会删除。',
+        confirmText: '取消收藏',
+        confirmColor: '#A35449'
+      })
+      if (!confirmation.confirm) {
+        return
+      }
+    }
     setFavoriteBusyIds((previous) => ({
       ...previous,
       [message.id]: true

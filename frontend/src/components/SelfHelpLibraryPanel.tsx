@@ -246,7 +246,7 @@ const CATEGORY_LABELS = {
 };
 
 const SelfHelpLibraryPanel = ({ userId }) => {
-  const { message } = useAppFeedback();
+  const { message, confirm } = useAppFeedback();
   const [library, setLibrary] = useState(null);
   const [effects, setEffects] = useState([]);
   const [category, setCategory] = useState('all');
@@ -360,6 +360,15 @@ const SelfHelpLibraryPanel = ({ userId }) => {
   };
 
   const toggleFavorite = async (item) => {
+    if (item.favorite) {
+      const accepted = await confirm({
+        title: '取消收藏这项练习？',
+        content: '练习内容不会被删除，只会从收藏中移除。',
+        okText: '取消收藏',
+        danger: true,
+      });
+      if (!accepted) return;
+    }
     try {
       const result = await ChatAPI.toggleSelfHelpFavorite(item.content_id);
       setLibrary((current) => ({

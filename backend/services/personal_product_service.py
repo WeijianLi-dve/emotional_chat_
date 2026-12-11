@@ -43,6 +43,7 @@ from backend.services.field_encryption import (
     decrypt_sensitive_field,
     encrypt_sensitive_field,
 )
+from backend.utils.datetime_utils import utc_isoformat
 from backend.services.growth_insight_service import growth_insight_service
 from backend.services.privacy_service import privacy_service
 from backend.services.proactive_care_service import proactive_care_service
@@ -315,9 +316,7 @@ class PersonalProductService:
                 "professional_contacts": _json_list(
                     decrypt_sensitive_field(row.professional_contacts)
                 ),
-                "updated_at": row.updated_at.isoformat()
-                if row.updated_at
-                else None,
+                "updated_at": utc_isoformat(row.updated_at),
             }
 
     def update_safety_plan(

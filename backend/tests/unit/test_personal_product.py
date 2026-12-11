@@ -378,10 +378,9 @@ def test_restore_personal_snapshot_is_idempotent(personal_service):
     assert len(service.list_contacts("alice")) == 1
     assert len(service.list_memory_summaries("alice")) == 1
     assert len(service.list_favorites("alice")) == 1
-    assert (
-        service.get_safety_plan("alice")["safe_environment"]
-        == "收起危险物品"
-    )
+    restored_plan = service.get_safety_plan("alice")
+    assert restored_plan["safe_environment"] == "收起危险物品"
+    assert restored_plan["updated_at"].endswith("Z")
 
 
 def test_generate_memory_summaries_reuses_and_deduplicates_by_type(

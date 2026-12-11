@@ -856,6 +856,13 @@ const TodayDashboardPanel = ({
 
   const removeFavorite = async (item) => {
     if (!item?.favorite_id || favoriteBusyId) return;
+    const confirmed = await confirm({
+      title: '取消这条收藏？',
+      content: '只会从收藏夹移出，不会删除原始回答、记忆或练习。',
+      okText: '取消收藏',
+      danger: true,
+    });
+    if (!confirmed) return;
     setFavoriteBusyId(item.favorite_id);
     try {
       await ChatAPI.togglePersonalFavorite({

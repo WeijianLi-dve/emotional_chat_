@@ -152,6 +152,7 @@ const AttachmentWorkspace = ({
   attachments,
   onRemove,
   onAdd,
+  onRequestRemove,
 }) => (
   <AnimatePresence>
     {open && (
@@ -211,7 +212,15 @@ const AttachmentWorkspace = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onRemove(attachment.id)}
+                  onClick={async () => {
+                    if (
+                      onRequestRemove &&
+                      !(await onRequestRemove(attachment))
+                    ) {
+                      return;
+                    }
+                    onRemove(attachment.id);
+                  }}
                   aria-label={`移除 ${attachment.name}`}
                 >
                   <Trash2 size={14} />

@@ -192,7 +192,11 @@ const readReplies = (userId) => {
   }
 };
 
-const QuickReplyLibrary = ({ userId, onInsert }) => {
+const QuickReplyLibrary = ({
+  userId,
+  onInsert,
+  onRequestDelete = null,
+}) => {
   const [open, setOpen] = useState(false);
   const [replies, setReplies] = useState(DEFAULT_REPLIES);
   const [draft, setDraft] = useState('');
@@ -299,9 +303,14 @@ const QuickReplyLibrary = ({ userId, onInsert }) => {
               <button
                 type="button"
                 aria-label={`删除：${item.text}`}
-                onClick={() =>
-                  persist(replies.filter((reply) => reply.id !== item.id))
-                }
+                onClick={async () => {
+                  if (onRequestDelete && !(await onRequestDelete(item))) {
+                    return;
+                  }
+                  persist(
+                    replies.filter((reply) => reply.id !== item.id)
+                  );
+                }}
               >
                 <Trash2 size={12} />
               </button>

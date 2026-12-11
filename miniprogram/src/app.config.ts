@@ -4,14 +4,22 @@ export default defineAppConfig({
     'pages/emotion/index',
     'pages/profile/index',
     'pages/login/index',
-    'pages/sessions/index',
-    'pages/preferences/index',
-    'pages/memory/index',
-    'pages/favorites/index',
-    'pages/care/index',
-    'pages/safety-plan/index',
     'pages/webview/index',
-    'pages/settings/index'
+  ],
+  subpackages: [
+    {
+      root: 'subpackages/personal',
+      name: 'personal',
+      pages: [
+        'sessions/index',
+        'preferences/index',
+        'memory/index',
+        'favorites/index',
+        'care/index',
+        'safety-plan/index',
+        'settings/index'
+      ]
+    }
   ],
   window: {
     backgroundTextStyle: 'light',

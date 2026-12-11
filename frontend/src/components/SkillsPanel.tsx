@@ -597,7 +597,7 @@ const skillDisplayNames = {
 };
 
 const SkillsPanel = ({ isOpen, onClose, onSelectSkill, initialCategory = 'all' }) => {
-  const { message } = useAppFeedback();
+  const { message, confirm } = useAppFeedback();
   const [skills, setSkills] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
@@ -755,6 +755,13 @@ const SkillsPanel = ({ isOpen, onClose, onSelectSkill, initialCategory = 'all' }
 
   const handleDeleteImported = async (e, skillName) => {
     e.stopPropagation();
+    const accepted = await confirm({
+      title: '卸载这个导入技能？',
+      content: `“${skillName}”将从技能列表中移除，之后需要重新导入才能使用。`,
+      okText: '卸载技能',
+      danger: true,
+    });
+    if (!accepted) return;
     try {
       await ChatAPI.uninstallSkill(skillName);
       await loadSkills();

@@ -684,7 +684,7 @@ const GrowthJourneyPanel = ({
   userId,
   initialTab = 'calendar',
 }) => {
-  const { message } = useAppFeedback();
+  const { message, confirm } = useAppFeedback();
   const today = new Date();
   const monday = new Date(today);
   monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
@@ -764,6 +764,15 @@ const GrowthJourneyPanel = ({
   const togglePlanFavorite = async (plan) => {
     const resourceId = String(plan.plan_id);
     const isFavorite = favoritePlanIds.includes(resourceId);
+    if (isFavorite) {
+      const accepted = await confirm({
+        title: '取消收藏这个计划？',
+        content: '计划本身不会被删除，只会从收藏夹移出。',
+        okText: '取消收藏',
+        danger: true,
+      });
+      if (!accepted) return;
+    }
     try {
       const result = await ChatAPI.togglePersonalFavorite({
         resource_type: 'plan',

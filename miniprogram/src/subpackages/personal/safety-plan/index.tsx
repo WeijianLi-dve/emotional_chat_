@@ -6,10 +6,10 @@ import {
   friendlyError,
   getSafetyPlan,
   saveSafetyPlan
-} from '../../services/api'
-import { clearAuth, getToken } from '../../services/storage'
-import type { SafetyPlan } from '../../types/api'
-import { formatSessionTime } from '../../utils/format'
+} from '@/services/api'
+import { clearAuth, getToken } from '@/services/storage'
+import type { SafetyPlan } from '@/types/api'
+import { formatSessionTime } from '@/utils/format'
 import './index.scss'
 
 function linesFrom(value: string): string[] {
@@ -39,6 +39,9 @@ export default function SafetyPlanPage() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const hasLoadedPlanRef = useRef(false)
+  const hasPlanContent = Boolean(
+    warningText.trim() || copingText.trim() || environment.trim()
+  )
 
   const routeToLogin = () => {
     clearAuth()
@@ -91,6 +94,11 @@ export default function SafetyPlanPage() {
 
   const save = async () => {
     if (saving) {
+      return
+    }
+    if (!hasPlanContent) {
+      setNotice('请至少写下一项内容，再保存安心计划。')
+      await Taro.pageScrollTo({ scrollTop: 0, duration: 200 })
       return
     }
     setSaving(true)
@@ -150,6 +158,15 @@ export default function SafetyPlanPage() {
         </View>
       ) : (
         <>
+          <View className='safety-purpose'>
+            <Text className='safety-purpose__title'>
+              它是留给未来自己的行动卡
+            </Text>
+            <Text className='safety-purpose__copy'>
+              保存不会清空这些内容。下次状态不好时，从“我的 → 安心计划”打开，就能直接看见自己的信号、应对步骤和安全安排。
+            </Text>
+          </View>
+
           <View className='safety-field'>
             <Text className='safety-field__label'>我可能会出现哪些信号</Text>
             <Text className='safety-field__copy'>
@@ -215,13 +232,26 @@ export default function SafetyPlanPage() {
             </View>
           </View>
 
+          <View id='safety-save-status' className='safety-save-status'>
+            <Text className='safety-save-status__title'>
+              {updatedAt ? '安心计划已保存在当前账号' : '安心计划还没有保存'}
+            </Text>
+            <Text className='safety-save-status__copy'>
+              {updatedAt
+                ? '内容会保留在这里，方便下次直接查看；不会因为保存而清空。'
+                : '至少写下一项内容后即可保存；下次打开本页会自动恢复。'}
+            </Text>
+          </View>
+
           <Button
-            className='safety-save'
+            className={`safety-save ${
+              hasPlanContent ? '' : 'safety-save--disabled'
+            }`}
             loading={saving}
-            disabled={saving}
+            disabled={saving || !hasPlanContent}
             onClick={() => void save()}
           >
-            保存我的安心计划
+            {hasPlanContent ? '保存我的安心计划' : '先写下一项内容'}
           </Button>
 
           <Text className='safety-footnote'>

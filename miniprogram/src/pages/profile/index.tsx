@@ -211,7 +211,7 @@ export default function ProfilePage() {
         <Button
           className='profile-quick__card profile-quick__card--preference'
           hoverClass='profile-quick__card--pressed'
-          onClick={() => Taro.navigateTo({ url: '/pages/preferences/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/personal/preferences/index' })}
         >
           <View className='profile-glyph profile-glyph--sliders'>
             <View>
@@ -235,7 +235,7 @@ export default function ProfilePage() {
         <Button
           className='profile-quick__card profile-quick__card--memory'
           hoverClass='profile-quick__card--pressed'
-          onClick={() => Taro.navigateTo({ url: '/pages/memory/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/personal/memory/index' })}
         >
           <View className='profile-glyph profile-glyph--ripple'>
             <View />
@@ -254,7 +254,7 @@ export default function ProfilePage() {
       <Button
         className='profile-care'
         hoverClass='profile-care--pressed'
-        onClick={() => Taro.navigateTo({ url: '/pages/care/index' })}
+        onClick={() => Taro.navigateTo({ url: '/subpackages/personal/care/index' })}
       >
         <View className='profile-care__orb'>
           <View />
@@ -274,7 +274,7 @@ export default function ProfilePage() {
         <Button
           className='profile-menu'
           hoverClass='profile-menu--pressed'
-          onClick={() => Taro.navigateTo({ url: '/pages/favorites/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/personal/favorites/index' })}
         >
           <View className='profile-menu__mark profile-menu__mark--favorite'>
             <View />
@@ -290,7 +290,7 @@ export default function ProfilePage() {
         <Button
           className='profile-menu'
           hoverClass='profile-menu--pressed'
-          onClick={() => Taro.navigateTo({ url: '/pages/safety-plan/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/personal/safety-plan/index' })}
         >
           <View className='profile-menu__mark profile-menu__mark--safety'>
             <View />
@@ -308,7 +308,7 @@ export default function ProfilePage() {
         <Button
           className='profile-menu'
           hoverClass='profile-menu--pressed'
-          onClick={() => Taro.navigateTo({ url: '/pages/settings/index' })}
+          onClick={() => Taro.navigateTo({ url: '/subpackages/personal/settings/index' })}
         >
           <View className='profile-menu__mark profile-menu__mark--shield'>
             <View />

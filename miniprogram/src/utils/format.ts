@@ -5,7 +5,7 @@ export function createLocalId(prefix: string): string {
 }
 
 export function formatSessionTime(value: string): string {
-  const date = new Date(value)
+  const date = parseApiDate(value)
   if (Number.isNaN(date.getTime())) {
     return ''
   }
@@ -22,6 +22,12 @@ export function formatSessionTime(value: string): string {
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`
   }
   return `${date.getMonth() + 1}月${date.getDate()}日`
+}
+
+export function parseApiDate(value: string): Date {
+  const candidate = String(value || '').trim()
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(candidate)
+  return new Date(hasTimezone ? candidate : `${candidate}Z`)
 }
 
 export function conversationModeLabel(mode: ConversationMode): string {

@@ -65,6 +65,32 @@
   text-align: center;
 }
 
+.safety-purpose {
+  margin-bottom: 18rpx;
+  padding: 20rpx 22rpx;
+  border: 1rpx solid #cadfd7;
+  border-radius: 22rpx;
+  background:
+    radial-gradient(circle at 100% 0, rgba(218, 190, 135, 0.16), transparent 42%),
+    #edf6f2;
+
+  &__title {
+    display: block;
+    color: #284f47;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 27rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 7rpx;
+    color: #526b64;
+    font-size: 22rpx;
+    line-height: 1.65;
+  }
+}
+
 .safety-retry {
   padding: 38rpx 28rpx;
   border: 1rpx dashed #c7d8d1;
@@ -199,6 +225,34 @@
   color: #f8fcfa;
   font-size: 26rpx;
   line-height: 82rpx;
+
+  &--disabled {
+    background: #aabbb5;
+    color: rgba(248, 252, 250, 0.82);
+  }
+}
+
+.safety-save-status {
+  margin-top: 20rpx;
+  padding: 18rpx 20rpx;
+  border: 1rpx solid #d5e4de;
+  border-radius: 20rpx;
+  background: rgba(248, 252, 250, 0.72);
+
+  &__title {
+    display: block;
+    color: #31574f;
+    font-size: 23rpx;
+    font-weight: 600;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 6rpx;
+    color: #60776f;
+    font-size: 21rpx;
+    line-height: 1.55;
+  }
 }
 
 .safety-footnote {

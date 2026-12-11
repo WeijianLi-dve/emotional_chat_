@@ -10,15 +10,15 @@ import {
   friendlyError,
   getSessions,
   searchSessions
-} from '../../services/api'
+} from '@/services/api'
 import {
   clearAuth,
   getActiveSessionId,
   getToken,
   setActiveSessionId
-} from '../../services/storage'
-import type { SessionSummary } from '../../types/api'
-import { formatSessionTime } from '../../utils/format'
+} from '@/services/storage'
+import type { SessionSummary } from '@/types/api'
+import { formatSessionTime } from '@/utils/format'
 import './index.scss'
 
 export default function SessionsPage() {

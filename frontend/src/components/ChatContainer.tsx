@@ -1041,7 +1041,7 @@ const ChatContainer = ({
   onRetryOfflineDraft,
   onDeleteOfflineDraft,
 }) => {
-  const { message: appMessage } = useAppFeedback();
+  const { message: appMessage, confirm: appConfirm } = useAppFeedback();
   const { t, locale } = useLocale();
   const isComposingRef = useRef(false);
   const recognitionRef = useRef(null);
@@ -1239,6 +1239,15 @@ const ChatContainer = ({
       return;
     }
     const isFavorite = favoriteAnswerIds.includes(resourceId);
+    if (isFavorite) {
+      const accepted = await appConfirm({
+        title: '取消收藏这条回答？',
+        content: '回答只会从收藏夹移出，原始对话不会被删除。',
+        okText: '取消收藏',
+        danger: true,
+      });
+      if (!accepted) return;
+    }
     try {
       const result = await ChatAPI.togglePersonalFavorite({
         resource_type: 'answer',
@@ -1265,6 +1274,15 @@ const ChatContainer = ({
     }
     const resourceId = String(messageItem.dbId);
     const isBookmarked = bookmarkedMessageIds.includes(resourceId);
+    if (isBookmarked) {
+      const accepted = await appConfirm({
+        title: '移出这条会话书签？',
+        content: '只会移除书签标记，原始消息仍会保留在会话中。',
+        okText: '移出书签',
+        danger: true,
+      });
+      if (!accepted) return;
+    }
     try {
       const result = await ChatAPI.togglePersonalFavorite({
         resource_type: 'message',
@@ -2338,6 +2356,14 @@ const ChatContainer = ({
                 onSuggestionClick(text);
                 inputRef.current?.focus();
               }}
+              onRequestDelete={(item) =>
+                appConfirm({
+                  title: '删除这条快捷表达？',
+                  content: `“${String(item.text || '').slice(0, 80)}”会从本机快捷表达中移除。`,
+                  okText: '删除表达',
+                  danger: true,
+                })
+              }
             />
             {quotedMessage && (
               <QuotePreview>
@@ -2626,6 +2652,14 @@ const ChatContainer = ({
               onClose={() => setShowAttachmentWorkspace(false)}
               attachments={attachments}
               onRemove={onRemoveAttachment}
+              onRequestRemove={(attachment) =>
+                appConfirm({
+                  title: '移除这个附件？',
+                  content: `“${attachment.name}”会从当前待发送消息中移除，需要时可以重新选择。`,
+                  okText: '移除附件',
+                  danger: true,
+                })
+              }
               onAdd={() => fileInputRef.current?.click()}
             />
           </InputBox>
