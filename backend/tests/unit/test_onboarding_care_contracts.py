@@ -306,3 +306,25 @@ def test_switching_practice_keeps_each_plan_progress(
     )
     remaining = service.list_practice_sessions("alice")["sessions"]
     assert [item["content_id"] for item in remaining] == ["breathing_4_6"]
+
+
+def test_emotion_action_plan_returns_small_user_controlled_next_steps(
+    isolated_session_factory,
+):
+    service = PersonalProductService()
+    plan = service.emotion_action_plan(
+        "alice",
+        mood="anxious",
+        intensity=8,
+        note="明天要汇报，睡不着",
+    )
+
+    assert plan["intensity"] == 8
+    assert {item["type"] for item in plan["options"]} == {
+        "practice",
+        "chat",
+        "safety_plan",
+    }
+    assert plan["options"][0]["content_id"] == "grounding_54321"
+    assert "睡不着" in plan["options"][1]["prompt"]
+    assert "不构成诊断" in plan["privacy_note"]

@@ -1,5 +1,7 @@
 """Authentication helper tests."""
 
+import uuid
+
 import pytest
 import jwt
 from fastapi import FastAPI
@@ -17,7 +19,7 @@ from backend.auth.security import (
 from backend.auth.router import _set_refresh_cookie
 from backend.auth.router import router as auth_router
 from backend.auth.sso import create_state
-from backend.auth.service import create_user
+from backend.auth.service import create_user, get_or_create_wechat_user
 from backend.database import DatabaseManager, User, create_tables
 
 
@@ -86,6 +88,27 @@ def test_app_lock_token_is_scoped_to_user_and_type():
 
     assert payload["sub"] == "alice"
     assert payload["type"] == "app_lock"
+
+
+def test_wechat_openid_maps_to_one_personal_account():
+    create_tables()
+    openid = f"openid_{uuid.uuid4().hex}"
+    with DatabaseManager() as db:
+        try:
+            first = get_or_create_wechat_user(db.db, openid)
+            second = get_or_create_wechat_user(db.db, openid)
+            assert first.user_id == second.user_id
+            assert first.sso_provider == "wechat_mini"
+            assert first.sso_subject == openid
+        finally:
+            user = (
+                db.db.query(User)
+                .filter(User.sso_subject == openid)
+                .first()
+            )
+            if user:
+                db.db.delete(user)
+                db.db.commit()
 
 
 def test_login_returns_access_token_and_http_only_refresh_cookie():

@@ -88,6 +88,43 @@ def create_user(
     return user
 
 
+def get_or_create_wechat_user(db: Session, openid: str) -> User:
+    """Resolve a mini-program OpenID to one personal Xinyu account."""
+    normalized = str(openid or "").strip()
+    if not normalized:
+        raise ValueError("微信登录标识无效")
+    user = (
+        db.query(User)
+        .filter(
+            User.sso_provider == "wechat_mini",
+            User.sso_subject == normalized,
+        )
+        .first()
+    )
+    if user:
+        if not user.is_active:
+            raise ValueError("账号已停用")
+        return user
+
+    suffix = normalized[-12:]
+    username = f"wx_{suffix}"
+    while get_user_by_username(db, username):
+        username = f"wx_{suffix}_{uuid.uuid4().hex[:4]}"
+    user = User(
+        user_id=f"user_{uuid.uuid4().hex}",
+        username=username,
+        password_hash=hash_password(uuid.uuid4().hex),
+        role="user",
+        is_active=True,
+        sso_provider="wechat_mini",
+        sso_subject=normalized,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 def authenticate_user(db: Session, username: str, password: str) -> Optional[User]:
     user = get_user_by_username(db, username)
     if not user or not user.is_active:

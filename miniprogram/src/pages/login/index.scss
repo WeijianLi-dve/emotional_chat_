@@ -120,6 +120,33 @@
     line-height: 1.55;
   }
 
+  &__wechat {
+    width: 100%;
+    margin: 24rpx 0 0;
+    padding: 0;
+    border: 1rpx solid #b9d5cb;
+    border-radius: 20rpx;
+    background: #e5f1ec;
+    color: #24554b;
+    font-size: 26rpx;
+    line-height: 78rpx;
+  }
+
+  &__divider {
+    display: flex;
+    align-items: center;
+    gap: 14rpx;
+    margin: 22rpx 0 2rpx;
+    color: #91a39d;
+    font-size: 19rpx;
+
+    view {
+      flex: 1;
+      height: 1rpx;
+      background: #dce8e3;
+    }
+  }
+
   &__submit {
     width: 100%;
     margin: 26rpx 0 0;

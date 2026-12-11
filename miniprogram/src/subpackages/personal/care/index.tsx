@@ -3,7 +3,8 @@ import Taro, {
   useDidHide,
   useDidShow,
   usePageScroll,
-  usePullDownRefresh
+  usePullDownRefresh,
+  useRouter
 } from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import BackToTopButton from '@/components/BackToTopButton'
@@ -102,6 +103,7 @@ function fromRemotePracticeSession(
 }
 
 export default function CarePage() {
+  const router = useRouter()
   const [dashboard, setDashboard] = useState<EmotionDashboard | null>(null)
   const [library, setLibrary] = useState<SelfCareLibrary | null>(null)
   const [activeItem, setActiveItem] = useState<SelfCareItem | null>(null)
@@ -319,12 +321,24 @@ export default function CarePage() {
     }
     if (libraryResult.status === 'fulfilled') {
       setLibrary(libraryResult.value)
-      restoreSavedPractice(
-        libraryResult.value.items,
-        practiceSessionResult.status === 'fulfilled'
-          ? practiceSessionResult.value
-          : undefined
+      const requestedContentId = decodeURIComponent(
+        String(router.params.content_id || '')
       )
+      const requestedItem = requestedContentId
+        ? libraryResult.value.items.find(
+            (item) => item.content_id === requestedContentId
+          )
+        : null
+      if (requestedItem) {
+        setTimeout(() => openItem(requestedItem), 0)
+      } else {
+        restoreSavedPractice(
+          libraryResult.value.items,
+          practiceSessionResult.status === 'fulfilled'
+            ? practiceSessionResult.value
+            : undefined
+        )
+      }
     } else {
       setError(friendlyError(libraryResult.reason))
     }
@@ -378,7 +392,8 @@ export default function CarePage() {
 
   const finishPractice = async (
     completed: boolean,
-    latestSession = sessionRef.current
+    latestSession = sessionRef.current,
+    askFeedback = false
   ) => {
     const item = activeItemRef.current
     if (!item || recordingRef.current) {
@@ -392,6 +407,36 @@ export default function CarePage() {
         : latestSession || createCarePracticeSession(item.content_id, 0)
     const pausedSnapshot = pauseCarePractice(snapshot)
     updatePracticeSession(pausedSnapshot, true, false)
+    let helpful: boolean | undefined
+    let rating: number | undefined
+    let feedback = ''
+    if (askFeedback) {
+      try {
+        const result = await Taro.showActionSheet({
+          itemList: [
+            '比刚才好一点',
+            '差不多',
+            '更不舒服',
+            '暂不评价'
+          ]
+        })
+        if (result.tapIndex === 0) {
+          helpful = true
+          rating = 5
+          feedback = '练习后感觉好一点'
+        } else if (result.tapIndex === 1) {
+          helpful = false
+          rating = 3
+          feedback = '练习后感觉差不多'
+        } else if (result.tapIndex === 2) {
+          helpful = false
+          rating = 1
+          feedback = '练习后感觉更不舒服'
+        }
+      } catch {
+        // Closing the sheet still records the practice without a rating.
+      }
+    }
     setRecording(true)
     try {
       const recorded = await recordSelfCarePractice(item.content_id, {
@@ -400,7 +445,9 @@ export default function CarePage() {
           completed ? item.duration_seconds : snapshot.elapsedSeconds
         ),
         completed,
-        helpful: completed ? true : undefined
+        helpful,
+        rating,
+        feedback
       })
       setLibrary((previous) =>
         previous
@@ -697,7 +744,13 @@ export default function CarePage() {
                   className='care-practice__finish'
                   loading={recording}
                   disabled={recording}
-                  onClick={() => void finishPractice(false)}
+                  onClick={() =>
+                    void finishPractice(
+                      false,
+                      sessionRef.current,
+                      true
+                    )
+                  }
                 >
                   结束并记录
                 </Button>
@@ -750,6 +803,11 @@ export default function CarePage() {
                   {formatDuration(record.duration_seconds)} ·{' '}
                   {record.completed ? '完成' : '提前结束'} ·{' '}
                   {formatSessionTime(record.created_at)}
+                  {record.helpful === true
+                    ? ' · 有帮助'
+                    : record.helpful === false
+                      ? ' · 帮助有限'
+                      : ''}
                 </Text>
               </View>
               {lastSavedRecord?.record_id === record.record_id && (
@@ -800,6 +858,9 @@ export default function CarePage() {
                   <Text>{formatDuration(item.duration_seconds)}</Text>
                   {item.history.count > 0 && (
                     <Text>练过 {item.history.count} 次</Text>
+                  )}
+                  {item.history.helpful_count > 0 && (
+                    <Text>有帮助 {item.history.helpful_count}</Text>
                   )}
                 </View>
               </Button>

@@ -10,13 +10,16 @@ import { useEffect, useRef, useState } from 'react'
 import CrisisPanel from '../../components/CrisisPanel'
 import MessageBubble from '../../components/MessageBubble'
 import TideMark from '../../components/TideMark'
+import VoiceInputButton from '../../components/VoiceInputButton'
 import {
   ApiError,
+  branchSession,
   currentUser,
   friendlyError,
   getPersonalFavorites,
   getMe,
   getSessionHistory,
+  getSessionSummary,
   submitFeedback,
   togglePersonalFavorite
 } from '../../services/api'
@@ -28,6 +31,7 @@ import {
   clearAuth,
   clearPendingReplyDraft,
   consumePendingChatPrompt,
+  consumePendingConversationMode,
   getActiveSessionId,
   getPendingReplyDraft,
   getPreferences,
@@ -39,6 +43,8 @@ import type {
   AuthUser,
   ChatDoneEvent,
   ChatMessage,
+  ConversationMode,
+  ConversationSummaryResult,
   CrisisSupport,
   CurrentCoordinates,
   HistoryMessage,
@@ -107,6 +113,14 @@ export default function ChatPage() {
   >({})
   const [favoriteMessageIds, setFavoriteMessageIds] = useState<string[]>([])
   const [favoriteBusyIds, setFavoriteBusyIds] = useState<
+    Record<string, boolean>
+  >({})
+  const [conversationSummary, setConversationSummary] =
+    useState<ConversationSummaryResult | null>(null)
+  const [summaryLoading, setSummaryLoading] = useState(false)
+  const [pendingPromptMode, setPendingPromptMode] =
+    useState<ConversationMode | null>(null)
+  const [branchBusyIds, setBranchBusyIds] = useState<
     Record<string, boolean>
   >({})
   const streamControllerRef = useRef<ChatStreamController | null>(null)
@@ -379,6 +393,7 @@ export default function ChatPage() {
       setHistoryTotal(Number(history.total || historyMessages.length))
       setCrisis(null)
       setSuggestions([])
+      setConversationSummary(null)
       setFeedbackSent({})
       setTimeout(() => setScrollTop((value) => value + 1), 40)
     } catch (error) {
@@ -396,6 +411,7 @@ export default function ChatPage() {
         setHistoryTotal(1)
         setCrisis(null)
         setSuggestions([])
+        setConversationSummary(null)
         setFeedbackSent({})
         setTimeout(() => setScrollTop((value) => value + 1), 40)
         return
@@ -485,6 +501,9 @@ export default function ChatPage() {
     const pendingPrompt = consumePendingChatPrompt()
     if (pendingPrompt) {
       setDraft(pendingPrompt)
+      setPendingPromptMode(consumePendingConversationMode())
+    } else {
+      consumePendingConversationMode()
     }
 
     getMe()
@@ -514,6 +533,7 @@ export default function ChatPage() {
         setHistoryTotal(0)
         setSuggestions([])
         setCrisis(null)
+        setConversationSummary(null)
         setFeedbackSent({})
       }
     }
@@ -551,6 +571,7 @@ export default function ChatPage() {
     setDraft('')
     setSuggestions([])
     setCrisis(null)
+    setConversationSummary(null)
     setPageError('')
     setFeedbackSent({})
   }
@@ -644,7 +665,8 @@ export default function ChatPage() {
     message: string,
     assistantMessageId: string,
     coordinates: CurrentCoordinates | null,
-    resumePartial = ''
+    resumePartial = '',
+    conversationModeOverride?: ConversationMode
   ) => {
     let activeSessionId = sessionIdRef.current
     if (!activeSessionId) {
@@ -676,7 +698,8 @@ export default function ChatPage() {
         message,
         sessionId: activeSessionId,
         useLongTermMemory: preferences.useLongTermMemory,
-        conversationMode: preferences.conversationMode,
+        conversationMode:
+          conversationModeOverride || preferences.conversationMode,
         incognito,
         resumePartial: resumePartial || undefined,
         latitude: coordinates?.latitude,
@@ -786,7 +809,10 @@ export default function ChatPage() {
     }
   }
 
-  const sendPrompt = async (input: string) => {
+  const sendPrompt = async (
+    input: string,
+    conversationModeOverride?: ConversationMode
+  ) => {
     const message = input.trim()
     if (!message || busy) {
       return
@@ -838,7 +864,13 @@ export default function ChatPage() {
       return nextMessages
     })
     bumpScroll()
-    startAssistantReply(message, assistantMessageId, coordinates)
+    startAssistantReply(
+      message,
+      assistantMessageId,
+      coordinates,
+      '',
+      conversationModeOverride
+    )
   }
 
   const retryAssistant = async (assistantMessageId: string) => {
@@ -944,6 +976,69 @@ export default function ChatPage() {
       coordinates,
       partial
     )
+  }
+
+  const beginSupportNow = (mode: ConversationMode, prompt: string) => {
+    if (busy) {
+      return
+    }
+    setDraft('')
+    void sendPrompt(prompt, mode)
+  }
+
+  const loadConversationSummary = async () => {
+    if (!sessionIdRef.current || summaryLoading) {
+      if (!sessionIdRef.current) {
+        Taro.showToast({ title: '先聊几句再回顾', icon: 'none' })
+      }
+      return
+    }
+    setSummaryLoading(true)
+    try {
+      const summary = await getSessionSummary(sessionIdRef.current)
+      if (!summary.summary) {
+        Taro.showToast({ title: '这段对话还没有可回顾的内容', icon: 'none' })
+        return
+      }
+      setConversationSummary(summary)
+      setTimeout(() => setScrollTop(0), 40)
+    } catch (error) {
+      Taro.showToast({ title: friendlyError(error), icon: 'none' })
+    } finally {
+      setSummaryLoading(false)
+    }
+  }
+
+  const branchFromMessage = async (message: ChatMessage) => {
+    if (
+      incognito ||
+      !sessionIdRef.current ||
+      !message.dbId ||
+      branchBusyIds[message.id]
+    ) {
+      return
+    }
+    setBranchBusyIds((previous) => ({
+      ...previous,
+      [message.id]: true
+    }))
+    try {
+      const branch = await branchSession(
+        sessionIdRef.current,
+        message.dbId
+      )
+      await loadHistory(branch.session_id)
+      setConversationSummary(null)
+      Taro.showToast({ title: '已从这里开启新的对话分支', icon: 'none' })
+    } catch (error) {
+      Taro.showToast({ title: friendlyError(error), icon: 'none' })
+    } finally {
+      setBranchBusyIds((previous) => {
+        const next = { ...previous }
+        delete next[message.id]
+        return next
+      })
+    }
   }
 
   const submitMessageFeedback = async (
@@ -1062,6 +1157,17 @@ export default function ChatPage() {
             </View>
           </View>
           <View className='chat-hero__actions'>
+            {sessionId && !incognito && (
+              <Button
+                className='chat-hero__action'
+                loading={summaryLoading}
+                disabled={summaryLoading}
+                hoverClass='chat-hero__action--pressed'
+                onClick={() => void loadConversationSummary()}
+              >
+                回顾
+              </Button>
+            )}
             <Button
               className='chat-hero__action'
               hoverClass='chat-hero__action--pressed'
@@ -1123,6 +1229,36 @@ export default function ChatPage() {
         scrollIntoView={scrollIntoViewMessageId}
         scrollWithAnimation={false}
       >
+        {conversationSummary && (
+          <View className='chat-recap'>
+            <View className='chat-recap__top'>
+              <View>
+                <Text className='chat-recap__label'>这段对话的回顾</Text>
+                <Text className='chat-recap__title'>
+                  不急着解决，先看见已经发生了什么
+                </Text>
+              </View>
+              <Button
+                className='chat-recap__close'
+                onClick={() => setConversationSummary(null)}
+              >
+                收起
+              </Button>
+            </View>
+            <Text className='chat-recap__summary'>
+              {conversationSummary.summary}
+            </Text>
+            {Boolean(conversationSummary.key_facts?.length) && (
+              <View className='chat-recap__facts'>
+                {conversationSummary.key_facts?.slice(0, 3).map((fact) => (
+                  <Text key={fact} className='chat-recap__fact'>
+                    {fact}
+                  </Text>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
         {historyLoading ? (
           <View className='chat-loading'>
             <View className='chat-loading__dot' />
@@ -1136,6 +1272,45 @@ export default function ChatPage() {
               你可以从一个睡不着的夜晚、一件说不出口的小事，
               或者一句“我也不知道怎么了”开始。
             </Text>
+            <View className='chat-support-now'>
+              <Text className='chat-support-now__label'>如果现在很难熬</Text>
+              <Text className='chat-support-now__copy'>
+                不用先解释原因。点击后会直接进入低刺激陪伴，必要时心屿会参考你提前写下的安心计划。
+              </Text>
+              <Button
+                className='chat-support-now__primary'
+                onClick={() =>
+                  beginSupportNow(
+                    'listen',
+                    '我现在很难受。先别急着分析，陪我把这一刻熬过去。'
+                  )
+                }
+              >
+                我现在很难受
+              </Button>
+              <View className='chat-support-now__options'>
+                <Button
+                  onClick={() =>
+                    beginSupportNow(
+                      'action',
+                      '我现在很慌，身体也绷得很紧。先帮我做一个很短、能马上开始的稳定练习。'
+                    )
+                  }
+                >
+                  先帮我稳住
+                </Button>
+                <Button
+                  onClick={() =>
+                    beginSupportNow(
+                      'action',
+                      '我现在状态不太好，先别给很多建议。帮我找到一个五分钟后就能做的下一步。'
+                    )
+                  }
+                >
+                  给我一个下一步
+                </Button>
+              </View>
+            </View>
             <View className='chat-welcome__starters'>
               {STARTER_PROMPTS.map((prompt) => (
                 <Button
@@ -1213,6 +1388,14 @@ export default function ChatPage() {
                 }
                 favoriteBusy={Boolean(favoriteBusyIds[message.id])}
                 onFavorite={() => void toggleAnswerFavorite(message)}
+                canBranch={
+                  message.role === 'assistant' &&
+                  Boolean(message.dbId) &&
+                  !incognito &&
+                  !message.streaming
+                }
+                branchBusy={Boolean(branchBusyIds[message.id])}
+                onBranch={() => void branchFromMessage(message)}
               />
             ))}
             {suggestions.length > 0 && !busy && !historyHasNewer && (
@@ -1265,6 +1448,14 @@ export default function ChatPage() {
             placeholderClass='composer__placeholder'
             onInput={(event) => setDraft(event.detail.value)}
           />
+          <VoiceInputButton
+            disabled={busy || historyHasNewer}
+            onTranscript={(text) =>
+              setDraft((current) =>
+                current ? `${current} ${text}` : text
+              )
+            }
+          />
           <Button
             className={`composer__send ${
               !draft.trim() || busy || historyHasNewer
@@ -1272,7 +1463,11 @@ export default function ChatPage() {
                 : ''
             }`}
             disabled={!draft.trim() || busy || historyHasNewer}
-            onClick={() => void sendPrompt(draft)}
+            onClick={() => {
+              const mode = pendingPromptMode || undefined
+              setPendingPromptMode(null)
+              void sendPrompt(draft, mode)
+            }}
           >
             发送
           </Button>

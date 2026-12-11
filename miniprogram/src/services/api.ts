@@ -2,6 +2,8 @@ import Taro from '@tarojs/taro'
 import type {
   AuthSession,
   AuthUser,
+  ConversationSummaryResult,
+  EmotionActionPlan,
   EmotionCalendar,
   EmotionAnalysisResult,
   EmotionDashboard,
@@ -24,7 +26,9 @@ import type {
   SelfCarePracticePayload,
   SelfCarePracticeRecord,
   SessionHistory,
-  SessionList
+  SessionList,
+  SessionBranchResult,
+  VoiceTranscriptionResult
 } from '../types/api'
 import {
   clearAuth,
@@ -122,6 +126,16 @@ export async function login(
     method: 'POST',
     authenticated: false,
     data: { username, password }
+  })
+  saveAuth(result.access_token, result.user)
+  return result.user
+}
+
+export async function wechatLogin(code: string): Promise<AuthUser> {
+  const result = await request<AuthSession>('/auth/wechat-login', {
+    method: 'POST',
+    authenticated: false,
+    data: { code }
   })
   saveAuth(result.access_token, result.user)
   return result.user
@@ -251,6 +265,58 @@ export async function getMemories(limit = 5): Promise<MemoryItem[]> {
   return Array.isArray(result.memories) ? result.memories : []
 }
 
+export async function updateMemoryContent(
+  memoryId: string,
+  content: string,
+  summary?: string
+): Promise<void> {
+  const user = getStoredUser()
+  if (!user) {
+    throw new ApiError('请先登录', 401)
+  }
+  await request(
+    `/memory/users/${encodeURIComponent(
+      user.user_id
+    )}/memories/${encodeURIComponent(memoryId)}`,
+    {
+      method: 'PATCH',
+      data: { content, summary }
+    }
+  )
+}
+
+export async function deleteMemory(memoryId: string): Promise<void> {
+  const user = getStoredUser()
+  if (!user) {
+    throw new ApiError('请先登录', 401)
+  }
+  await request(
+    `/memory/users/${encodeURIComponent(
+      user.user_id
+    )}/memories/${encodeURIComponent(memoryId)}`,
+    { method: 'DELETE' }
+  )
+}
+
+export async function confirmMemory(
+  memoryId: string,
+  confirmed: boolean
+): Promise<void> {
+  const user = getStoredUser()
+  if (!user) {
+    throw new ApiError('请先登录', 401)
+  }
+  await request(
+    `/memory/users/${encodeURIComponent(
+      user.user_id
+    )}/memories/${encodeURIComponent(memoryId)}/confirmation`,
+    {
+      method: 'PATCH',
+      data: { confirmed }
+    }
+  )
+}
+
 export async function clearMemories(): Promise<void> {
   const user = getStoredUser()
   if (!user) {
@@ -264,6 +330,20 @@ export async function clearMemories(): Promise<void> {
 
 export async function getPersonalDashboard(): Promise<EmotionDashboard> {
   return request<EmotionDashboard>('/personal/dashboard')
+}
+
+export async function getEmotionActionPlan(
+  mood: string,
+  intensity: number,
+  note = ''
+): Promise<EmotionActionPlan> {
+  return request<EmotionActionPlan>(
+    `/personal/emotion-action-plan?mood=${encodeURIComponent(
+      mood
+    )}&intensity=${Math.max(1, Math.min(intensity, 10))}&note=${encodeURIComponent(
+      note
+    )}`
+  )
 }
 
 export async function getSafetyPlan(): Promise<SafetyPlan> {
@@ -415,10 +495,70 @@ export async function analyzeEmotion(
   })
 }
 
+export async function getSessionSummary(
+  sessionId: string
+): Promise<ConversationSummaryResult> {
+  return request<ConversationSummaryResult>(
+    `/chat/sessions/${encodeURIComponent(sessionId)}/summary`
+  )
+}
+
+export async function branchSession(
+  sessionId: string,
+  messageId: number
+): Promise<SessionBranchResult> {
+  return request<SessionBranchResult>(
+    `/chat/sessions/${encodeURIComponent(sessionId)}/branch`,
+    {
+      method: 'POST',
+      data: { message_id: messageId }
+    }
+  )
+}
+
+export async function transcribeAudio(
+  filePath: string
+): Promise<VoiceTranscriptionResult> {
+  const token = getToken()
+  if (!token) {
+    throw new ApiError('请先登录', 401)
+  }
+  const response = await Taro.uploadFile({
+    url: `${API_BASE_URL}/multimodal/audio/transcribe`,
+    filePath,
+    name: 'audio_file',
+    header: {
+      Authorization: `Bearer ${token}`,
+      ...(getAppLockToken()
+        ? { 'X-App-Lock-Token': getAppLockToken() }
+        : {})
+    }
+  })
+  let body: { detail?: string; text?: string; confidence?: number } = {}
+  try {
+    body = JSON.parse(response.data || '{}')
+  } catch {
+    body = {}
+  }
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    if (response.statusCode === 401) {
+      clearAuth()
+    }
+    throw new ApiError(
+      body.detail || '语音识别暂时不可用',
+      response.statusCode
+    )
+  }
+  return {
+    text: body.text || '',
+    confidence: body.confidence
+  }
+}
+
 export function friendlyError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.statusCode === 401) {
-      return '登录状态已失效，请重新登录。'
+      return error.message || '登录状态已失效，请重新登录。'
     }
     if (error.statusCode === 423) {
       return '当前账号启用了应用锁，请先在 Web 端解锁或关闭后使用。'

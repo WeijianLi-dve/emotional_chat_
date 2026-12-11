@@ -71,8 +71,17 @@ export default function PrivacySheet({
           <View className='privacy-sheet__section'>
             <Text className='privacy-sheet__section-title'>账号与设备</Text>
             <Text className='privacy-sheet__paragraph'>
-              当前版本使用心屿账号登录，不读取微信昵称、头像或通讯录。登录凭证保存在微信小程序本地存储中，
-              退出登录后会清除本机凭证。
+              你可以使用心屿账号，或在配置完成后使用微信一键登录。
+              微信登录只使用登录标识关联当前个人账号，不读取微信昵称、头像或通讯录。
+              登录凭证保存在微信小程序本地存储中，退出登录后会清除本机凭证。
+            </Text>
+          </View>
+          <View className='privacy-sheet__section'>
+            <Text className='privacy-sheet__section-title'>语音输入</Text>
+            <Text className='privacy-sheet__paragraph'>
+              只有在你主动点击语音按钮并允许麦克风权限后才开始录音。
+              录音会上传到心屿后端用于转成文字，转写结束后临时文件会被删除。
+              不使用语音输入时不会在后台持续录音。
             </Text>
           </View>
           <View className='privacy-sheet__section'>

@@ -282,6 +282,21 @@ async def get_ai_weekly_plan(request: Request):
     return personal_product_service.weekly_plan(get_current_user_id(request))
 
 
+@router.get("/emotion-action-plan")
+async def get_emotion_action_plan(
+    request: Request,
+    mood: str,
+    intensity: int = 5,
+    note: str = "",
+):
+    return personal_product_service.emotion_action_plan(
+        get_current_user_id(request),
+        mood=mood,
+        intensity=max(1, min(intensity, 10)),
+        note=note,
+    )
+
+
 @router.get("/practice-effects")
 async def get_practice_effects(request: Request):
     return personal_product_service.practice_effects(

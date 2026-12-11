@@ -87,6 +87,85 @@ class ChatService:
     """聊天服务 - 统一的聊天接口"""
 
     @staticmethod
+    def _personal_safety_plan_context(user_id: str) -> Dict[str, Any]:
+        """Return a bounded, user-authored plan for continuity support."""
+        if not user_id or user_id == "anonymous":
+            return {}
+        try:
+            from backend.services.personal_product_service import (
+                personal_product_service,
+            )
+
+            plan = personal_product_service.get_safety_plan(user_id)
+        except Exception as exc:
+            logger.warning("读取个人安心计划失败，继续基础对话: %s", exc)
+            return {}
+        warning_signs = [
+            str(item).strip()[:300]
+            for item in plan.get("warning_signs", [])[:6]
+            if str(item).strip()
+        ]
+        coping_steps = [
+            str(item).strip()[:300]
+            for item in plan.get("coping_steps", [])[:6]
+            if str(item).strip()
+        ]
+        safe_environment = str(plan.get("safe_environment") or "").strip()[:800]
+        contacts = []
+        for item in plan.get("professional_contacts", [])[:5]:
+            if not isinstance(item, dict):
+                continue
+            contacts.append(
+                {
+                    "name": str(item.get("name") or "").strip()[:100],
+                    "relationship": str(item.get("relationship") or "").strip()[
+                        :100
+                    ],
+                    "phone": str(item.get("phone") or "").strip()[:30],
+                }
+            )
+        if not any(
+            [warning_signs, coping_steps, safe_environment, contacts]
+        ):
+            return {}
+        return {
+            "warning_signs": warning_signs,
+            "coping_steps": coping_steps,
+            "safe_environment": safe_environment,
+            "professional_contacts": contacts,
+        }
+
+    @staticmethod
+    def _format_safety_plan_prompt(plan: Dict[str, Any]) -> str:
+        lines = []
+        if plan.get("warning_signs"):
+            lines.append(
+                "预警信号：" + "；".join(plan["warning_signs"][:4])
+            )
+        if plan.get("coping_steps"):
+            lines.append(
+                "用户愿意尝试的步骤："
+                + "；".join(plan["coping_steps"][:4])
+            )
+        if plan.get("safe_environment"):
+            lines.append("安全环境安排：" + str(plan["safe_environment"]))
+        contacts = plan.get("professional_contacts") or []
+        if contacts:
+            contact_labels = [
+                " / ".join(
+                    item
+                    for item in [
+                        str(contact.get("name") or "").strip(),
+                        str(contact.get("relationship") or "").strip(),
+                    ]
+                    if item
+                )
+                for contact in contacts[:3]
+            ]
+            lines.append("可联系的人：" + "；".join(filter(None, contact_labels)))
+        return "\n".join(f"- {line}" for line in lines if line)
+
+    @staticmethod
     def _is_weather_or_location_query(message: str) -> bool:
         """Weather and current-location queries must reach the tool engine."""
         weather_terms = ("天气", "气温", "温度", "下雨", "降雨", "下雪")
@@ -796,6 +875,13 @@ class ChatService:
             use_long_term_memory=bool(request.use_long_term_memory),
             excluded_memory_ids=request.excluded_memory_ids,
         )
+        personal_safety_plan = (
+            {}
+            if request.incognito
+            else self._personal_safety_plan_context(user_id)
+        )
+        if personal_safety_plan:
+            context["personal_safety_plan"] = personal_safety_plan
 
         conversation_history = await self._get_conversation_history(session_id, limit=8)
         if request.use_long_term_memory:
@@ -1008,14 +1094,17 @@ class ChatService:
             "model_strategy": request.model_strategy,
             "incognito": False,
         }
-        persisted_ids = await self._persist_stream_turn(
-            session_id=session_id,
-            user_id=user_id,
-            message=message,
-            response_text=persisted_response,
-            emotion=emotion,
-            emotion_intensity=emotion_intensity,
-            metadata=response_metadata,
+        persisted_ids = (
+            await self._persist_stream_turn(
+                session_id=session_id,
+                user_id=user_id,
+                message=message,
+                response_text=persisted_response,
+                emotion=emotion,
+                emotion_intensity=emotion_intensity,
+                metadata=response_metadata,
+            )
+            or {}
         )
         try:
             if request.use_long_term_memory and admin_operations_service.is_flag_enabled(
@@ -1080,8 +1169,8 @@ class ChatService:
         yield {
             "type": "done",
             "session_id": session_id,
-            "user_message_id": persisted_ids["user_message_id"],
-            "assistant_message_id": persisted_ids["assistant_message_id"],
+            "user_message_id": persisted_ids.get("user_message_id"),
+            "assistant_message_id": persisted_ids.get("assistant_message_id"),
             "emotion": emotion,
             "suggestions": suggestions,
             "quick_replies": self._quick_replies_for_emotion(
@@ -1125,6 +1214,7 @@ class ChatService:
                 "ab_tests": ab_assignments,
                 "model_strategy": request.model_strategy,
                 "safety": {"crisis": safety_assessment.public_dict()},
+                "personal_safety_plan_used": bool(personal_safety_plan),
             },
         }
 
@@ -1246,6 +1336,19 @@ class ChatService:
             )
             + "\n安全风险、危机识别和求助资源规则始终优先于对话模式。"
         )
+
+        personal_safety_plan = context.get("personal_safety_plan") or {}
+        if personal_safety_plan:
+            plan_prompt = self._format_safety_plan_prompt(personal_safety_plan)
+            if plan_prompt:
+                system_prompt += (
+                    "\n\n【用户预先写下的安心计划】\n"
+                    + plan_prompt
+                    + "\n仅在用户明显难受、主动求助、讨论安全风险或危机时使用；"
+                    "不要无故提及这份计划，不要把它当作诊断结论。"
+                    "优先邀请用户选择其中一个已经由本人确认过的步骤，"
+                    "不要命令用户执行。"
+                )
 
         memories = context.get("memories", {}).get("all", [])
         if memories:
@@ -1851,6 +1954,39 @@ class ChatService:
         emotion_data = self.chat_engine.analyze_emotion(message)
         emotion = emotion_data.get("emotion", "sad")
         response_text = self.safety_service.build_response(assessment)
+        personal_safety_plan = (
+            {}
+            if request.incognito
+            else self._personal_safety_plan_context(user_id)
+        )
+        if personal_safety_plan.get("coping_steps"):
+            steps = personal_safety_plan["coping_steps"][:3]
+            response_text += (
+                "\n\n你之前为自己写下过这些可以尝试的步骤：\n"
+                + "\n".join(f"{index}. {step}" for index, step in enumerate(steps, 1))
+                + "\n如果你愿意，可以先选其中一步，不必一次都做到。"
+            )
+        if personal_safety_plan.get("safe_environment"):
+            response_text += (
+                "\n\n你也曾写下这样的安全安排："
+                + str(personal_safety_plan["safe_environment"])
+            )
+        contacts = personal_safety_plan.get("professional_contacts") or []
+        if contacts:
+            contact_labels = [
+                " / ".join(
+                    item
+                    for item in [
+                        str(contact.get("name") or "").strip(),
+                        str(contact.get("relationship") or "").strip(),
+                    ]
+                    if item
+                )
+                for contact in contacts[:3]
+            ]
+            contact_text = "；".join(filter(None, contact_labels))
+            if contact_text:
+                response_text += f"\n\n你计划中可以联系的人：{contact_text}。"
 
         try:
             self.safety_service.record_event(
@@ -1905,6 +2041,7 @@ class ChatService:
                 "safety": {
                     "crisis": assessment.public_dict(),
                 },
+                "personal_safety_plan_used": bool(personal_safety_plan),
             },
         )
     

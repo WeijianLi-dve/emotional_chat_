@@ -7,7 +7,8 @@ import {
   ApiError,
   friendlyError,
   login,
-  register
+  register,
+  wechatLogin
 } from '../../services/api'
 import { getToken } from '../../services/storage'
 import './index.scss'
@@ -19,6 +20,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [wechatSubmitting, setWechatSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [privacyVisible, setPrivacyVisible] = useState(false)
 
@@ -66,6 +68,27 @@ export default function LoginPage() {
     }
   }
 
+  const submitWechat = async () => {
+    if (wechatSubmitting || submitting) {
+      return
+    }
+    setWechatSubmitting(true)
+    setError('')
+    try {
+      const loginResult = await Taro.login()
+      if (!loginResult.code) {
+        setError('没有获取到微信登录凭证，请重试。')
+        return
+      }
+      await wechatLogin(loginResult.code)
+      Taro.switchTab({ url: '/pages/chat/index' })
+    } catch (loginError) {
+      setError(friendlyError(loginError))
+    } finally {
+      setWechatSubmitting(false)
+    }
+  }
+
   return (
     <View className='login-page'>
       <View className='login-orbit login-orbit--one' />
@@ -103,8 +126,22 @@ export default function LoginPage() {
           {mode === 'login' ? '回来就好' : '从一句话开始'}
         </Text>
         <Text className='login-card__note'>
-          当前版本使用心屿账号登录，不要求绑定微信昵称或头像。
+          可以直接微信登录，也可以继续使用心屿账号。
         </Text>
+
+        <Button
+          className='login-card__wechat'
+          loading={wechatSubmitting}
+          disabled={wechatSubmitting || submitting}
+          onClick={() => void submitWechat()}
+        >
+          微信一键登录
+        </Button>
+        <View className='login-card__divider'>
+          <View />
+          <Text>或使用账号</Text>
+          <View />
+        </View>
 
         <View className='login-field'>
           <Text className='login-field__label'>账号</Text>

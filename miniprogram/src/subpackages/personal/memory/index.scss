@@ -588,6 +588,45 @@
     overflow: visible;
   }
 
+  &__detail {
+    margin-top: 16rpx;
+    padding: 16rpx;
+    border-radius: 18rpx;
+    background: #f5f9f7;
+  }
+
+  &__reason {
+    display: block;
+    color: #657b74;
+    font-size: 20rpx;
+    line-height: 1.6;
+  }
+
+  &__controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9rpx;
+    margin-top: 13rpx;
+  }
+
+  &__control {
+    width: auto;
+    margin: 0;
+    padding: 0 15rpx;
+    border: 1rpx solid #bdd2ca;
+    border-radius: 999rpx;
+    background: #edf5f1;
+    color: #315f55;
+    font-size: 19rpx;
+    line-height: 44rpx;
+
+    &--danger {
+      border-color: #e0c8c1;
+      background: #fff7f4;
+      color: #9a584d;
+    }
+  }
+
   &__footer {
     display: flex;
     align-items: center;

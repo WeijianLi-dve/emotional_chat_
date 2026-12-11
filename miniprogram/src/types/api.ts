@@ -13,6 +13,24 @@ export interface AuthSession {
   user: AuthUser
 }
 
+export interface ConversationSummaryResult {
+  session_id: string
+  summary: string
+  key_facts?: string[]
+  emotion_arc?: Array<Record<string, unknown>>
+  message_count?: number
+  updated_at?: string
+}
+
+export interface SessionBranchResult {
+  session_id: string
+  title: string
+  parent_session_id: string
+  branched_from_message_id: number
+  message_count: number
+  created_at: string
+}
+
 export type ConversationMode = 'listen' | 'organize' | 'action' | 'quiet'
 
 export interface AppPreferences {
@@ -66,6 +84,25 @@ export interface EmotionTrend {
   emotion_distribution: Record<string, number>
   warning?: string | null
   sample_size: number
+}
+
+export interface EmotionActionOption {
+  type: 'practice' | 'chat' | 'safety_plan'
+  title: string
+  description: string
+  content_id?: string
+  duration_seconds?: number
+  prompt?: string
+  conversation_mode?: ConversationMode
+  available?: boolean
+}
+
+export interface EmotionActionPlan {
+  mood: string
+  intensity: number
+  summary: string
+  options: EmotionActionOption[]
+  privacy_note: string
 }
 
 export interface EmotionCalendarDay {
@@ -338,6 +375,12 @@ export interface MoodJournalEntry {
   note: string
   tags: string[]
   created_at: string
+}
+
+export interface VoiceTranscriptionResult {
+  text: string
+  confidence?: number
+  language?: string
 }
 
 export interface MoodJournalPayload {

@@ -17,6 +17,7 @@ import {
   ApiError,
   createMoodJournal,
   friendlyError,
+  getEmotionActionPlan,
   getEmotionCalendar,
   getEmotionTrend,
   getMoodJournals,
@@ -26,10 +27,13 @@ import {
   clearAuth,
   getToken,
   setActiveSessionId,
+  setPendingConversationMode,
   setPendingChatPrompt
 } from '../../services/storage'
 import type {
   EmotionAnalysisResult,
+  EmotionActionOption,
+  EmotionActionPlan,
   EmotionCalendar,
   EmotionDashboard,
   EmotionTrend,
@@ -77,6 +81,7 @@ export default function EmotionPage() {
   const [analyzing, setAnalyzing] = useState(false)
   const [savingJournal, setSavingJournal] = useState(false)
   const [savedJournalId, setSavedJournalId] = useState('')
+  const [actionPlan, setActionPlan] = useState<EmotionActionPlan | null>(null)
   const [breathing, setBreathing] = useState(false)
   const [remainingSeconds, setRemainingSeconds] = useState(60)
   const loadingRef = useRef(false)
@@ -309,6 +314,13 @@ export default function EmotionPage() {
           : previous
       )
       setSavedJournalId(entry.entry_id)
+      void getEmotionActionPlan(
+        selectedMood,
+        Math.round(moodIntensity),
+        note
+      )
+        .then(setActionPlan)
+        .catch(() => undefined)
       Taro.showToast({ title: '这一刻已记下', icon: 'none' })
       const now = new Date()
       void getEmotionCalendar(now.getFullYear(), now.getMonth() + 1)
@@ -341,11 +353,35 @@ export default function EmotionPage() {
     }
   }
 
-  const continueInChat = (prompt?: string) => {
+  const continueInChat = (
+    prompt?: string,
+    mode: 'listen' | 'organize' | 'action' | 'quiet' = 'listen'
+  ) => {
     if (prompt) {
       setPendingChatPrompt(prompt)
+      setPendingConversationMode(mode)
     }
     Taro.switchTab({ url: '/pages/chat/index' })
+  }
+
+  const useActionOption = (option: EmotionActionOption) => {
+    if (option.type === 'chat' && option.prompt) {
+      continueInChat(option.prompt, option.conversation_mode || 'listen')
+      return
+    }
+    if (option.type === 'practice' && option.content_id) {
+      Taro.navigateTo({
+        url: `/subpackages/personal/care/index?content_id=${encodeURIComponent(
+          option.content_id
+        )}`
+      })
+      return
+    }
+    if (option.type === 'safety_plan') {
+      Taro.navigateTo({
+        url: '/subpackages/personal/safety-plan/index'
+      })
+    }
   }
 
   const openLatestSession = () => {
@@ -630,6 +666,36 @@ export default function EmotionPage() {
           </Button>
         </View>
       </View>
+
+      {actionPlan && (
+        <View className='emotion-next-step'>
+          <View className='emotion-next-step__heading'>
+            <Text className='emotion-next-step__label'>记录之后，可以再走一小步</Text>
+            <Text className='emotion-next-step__summary'>
+              {actionPlan.summary}
+            </Text>
+          </View>
+          <View className='emotion-next-step__options'>
+            {actionPlan.options.map((option) => (
+              <Button
+                key={`${option.type}-${option.content_id || option.title}`}
+                className={`emotion-next-step__option emotion-next-step__option--${option.type}`}
+                onClick={() => useActionOption(option)}
+              >
+                <Text className='emotion-next-step__option-title'>
+                  {option.title}
+                </Text>
+                <Text className='emotion-next-step__option-copy'>
+                  {option.description}
+                </Text>
+              </Button>
+            ))}
+          </View>
+          <Text className='emotion-next-step__privacy'>
+            {actionPlan.privacy_note}
+          </Text>
+        </View>
+      )}
 
       {analysis && (
         <View className='emotion-analysis'>

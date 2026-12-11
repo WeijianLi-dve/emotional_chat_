@@ -155,6 +155,8 @@ class Config:
     JWT_REFRESH_TOKEN_EXPIRE_DAYS = int(
         os.getenv("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "30")
     )
+    WECHAT_MINI_APP_ID = os.getenv("WECHAT_MINI_APP_ID", "").strip()
+    WECHAT_MINI_APP_SECRET = os.getenv("WECHAT_MINI_APP_SECRET", "").strip()
     _auth_cookie_secure_env = os.getenv("AUTH_COOKIE_SECURE", "").strip()
     AUTH_COOKIE_SECURE = (
         _auth_cookie_secure_env.lower() in {"1", "true", "yes", "on"}

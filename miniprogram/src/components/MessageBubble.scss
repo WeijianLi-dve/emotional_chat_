@@ -200,7 +200,7 @@
     }
 
     .message__actions--open & {
-      max-width: 330rpx;
+      max-width: 520rpx;
       margin-right: 2rpx;
       opacity: 1;
       pointer-events: auto;
@@ -251,6 +251,7 @@
 
   &__copy,
   &__favorite,
+  &__branch,
   &__continue,
   &__retry {
     margin: 0;
@@ -266,6 +267,12 @@
     &::after {
       border: 0;
     }
+  }
+
+  &__branch {
+    border-color: #d8c7a7;
+    background: #faf5e9;
+    color: #735c31;
   }
 
   &__favorite {

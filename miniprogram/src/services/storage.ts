@@ -2,6 +2,7 @@ import Taro from '@tarojs/taro'
 import type {
   AppPreferences,
   AuthUser,
+  ConversationMode,
   PendingReplyDraft
 } from '../types/api'
 import {
@@ -15,6 +16,7 @@ const LOCK_TOKEN_KEY = 'xinyu_app_lock_token'
 const ACTIVE_SESSION_KEY = 'xinyu_active_session'
 const PREFERENCES_KEY = 'xinyu_preferences'
 const PENDING_PROMPT_KEY = 'xinyu_pending_chat_prompt'
+const PENDING_CHAT_MODE_KEY = 'xinyu_pending_chat_mode'
 const PENDING_REPLIES_KEY = 'xinyu_pending_replies'
 const CARE_PRACTICE_KEY_PREFIX = 'xinyu_care_practice'
 
@@ -51,6 +53,7 @@ export function clearAuth(): void {
   Taro.removeStorageSync(LOCK_TOKEN_KEY)
   Taro.removeStorageSync(ACTIVE_SESSION_KEY)
   Taro.removeStorageSync(PENDING_PROMPT_KEY)
+  Taro.removeStorageSync(PENDING_CHAT_MODE_KEY)
   Taro.removeStorageSync(PENDING_REPLIES_KEY)
   if (user) {
     clearCarePracticeSession(user.user_id)
@@ -168,6 +171,20 @@ export function consumePendingChatPrompt(): string {
   const value = String(Taro.getStorageSync(PENDING_PROMPT_KEY) || '')
   Taro.removeStorageSync(PENDING_PROMPT_KEY)
   return value
+}
+
+export function setPendingConversationMode(mode: ConversationMode): void {
+  Taro.setStorageSync(PENDING_CHAT_MODE_KEY, mode)
+}
+
+export function consumePendingConversationMode(): ConversationMode | null {
+  const value = String(
+    Taro.getStorageSync(PENDING_CHAT_MODE_KEY) || ''
+  ) as ConversationMode
+  Taro.removeStorageSync(PENDING_CHAT_MODE_KEY)
+  return ['listen', 'organize', 'action', 'quiet'].includes(value)
+    ? value
+    : null
 }
 
 function readPendingReplies(): Record<string, PendingReplyDraft> {

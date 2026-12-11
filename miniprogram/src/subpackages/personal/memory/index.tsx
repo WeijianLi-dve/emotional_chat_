@@ -10,8 +10,11 @@ import ExternalLinkText from '@/components/ExternalLinkText'
 import {
   ApiError,
   clearMemories,
+  confirmMemory,
+  deleteMemory,
   friendlyError,
-  getMemories
+  getMemories,
+  updateMemoryContent
 } from '@/services/api'
 import {
   clearAuth,
@@ -75,6 +78,9 @@ export default function MemoryPage() {
   const [backToTopVisible, setBackToTopVisible] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [memoryBusyIds, setMemoryBusyIds] = useState<
+    Record<string, boolean>
+  >({})
   const loadingRef = useRef(false)
 
   const routeToLogin = () => {
@@ -206,6 +212,117 @@ export default function MemoryPage() {
   const toggleExpanded = (memory: MemoryItem, index: number) => {
     const id = memory.memory_id || memory.id || `memory-${index}`
     setExpandedId((current) => (current === id ? '' : id))
+  }
+
+  const markBusy = (id: string, busy: boolean) => {
+    setMemoryBusyIds((previous) => {
+      const next = { ...previous }
+      if (busy) {
+        next[id] = true
+      } else {
+        delete next[id]
+      }
+      return next
+    })
+  }
+
+  const toggleConfirmation = async (
+    memory: MemoryItem,
+    id: string
+  ) => {
+    if (memoryBusyIds[id]) {
+      return
+    }
+    markBusy(id, true)
+    try {
+      const confirmed = !memory.user_confirmed
+      await confirmMemory(id, confirmed)
+      setMemories((previous) =>
+        previous.map((item) =>
+          (item.memory_id || item.id) === id
+            ? { ...item, user_confirmed: confirmed }
+            : item
+        )
+      )
+      Taro.showToast({
+        title: confirmed ? '已标记为准确' : '已取消确认',
+        icon: 'none'
+      })
+    } catch (confirmError) {
+      Taro.showToast({ title: friendlyError(confirmError), icon: 'none' })
+    } finally {
+      markBusy(id, false)
+    }
+  }
+
+  const editMemory = async (memory: MemoryItem, id: string) => {
+    if (memoryBusyIds[id]) {
+      return
+    }
+    const result = await Taro.showModal({
+      title: '修改这条记忆',
+      editable: true,
+      placeholderText: memoryDisplayText(memory, true),
+      content: memoryDisplayText(memory, true),
+      confirmText: '保存'
+    })
+    if (!result.confirm) {
+      return
+    }
+    const content = String(result.content || '').trim()
+    if (!content) {
+      Taro.showToast({ title: '记忆内容不能为空', icon: 'none' })
+      return
+    }
+    markBusy(id, true)
+    try {
+      await updateMemoryContent(id, content, content.slice(0, 300))
+      setMemories((previous) =>
+        previous.map((item) =>
+          (item.memory_id || item.id) === id
+            ? {
+                ...item,
+                content,
+                summary: content.slice(0, 300),
+                user_confirmed: true
+              }
+            : item
+        )
+      )
+      Taro.showToast({ title: '记忆已修正', icon: 'none' })
+    } catch (editError) {
+      Taro.showToast({ title: friendlyError(editError), icon: 'none' })
+    } finally {
+      markBusy(id, false)
+    }
+  }
+
+  const removeMemory = async (id: string) => {
+    if (memoryBusyIds[id]) {
+      return
+    }
+    const confirmation = await Taro.showModal({
+      title: '不再记住这条？',
+      content: '删除后，心屿后续对话不会再使用这条记忆。操作无法撤销。',
+      confirmText: '不再记住',
+      confirmColor: '#A35449'
+    })
+    if (!confirmation.confirm) {
+      return
+    }
+    markBusy(id, true)
+    try {
+      await deleteMemory(id)
+      setMemories((previous) =>
+        previous.filter((item) => (item.memory_id || item.id) !== id)
+      )
+      setExpandedId('')
+      Taro.showToast({ title: '这条记忆已移除', icon: 'none' })
+    } catch (deleteError) {
+      Taro.showToast({ title: friendlyError(deleteError), icon: 'none' })
+    } finally {
+      markBusy(id, false)
+    }
   }
 
   const backToTop = async () => {
@@ -439,6 +556,45 @@ export default function MemoryPage() {
                   className='memory-card__content'
                   linkClassName='memory-card__link'
                 />
+                {expanded && (
+                  <View className='memory-card__detail'>
+                    <Text className='memory-card__reason'>
+                      它会出现在这里，是因为过去的对话里出现了与
+                      「{meta.label}」相关的线索。
+                      {memory.expires_at
+                        ? ` 当前计划保留到 ${formatSessionTime(
+                            memory.expires_at
+                          )}。`
+                        : ' 你可以随时修正或让它停止参与后续对话。'}
+                    </Text>
+                    <View className='memory-card__controls'>
+                      <Button
+                        className='memory-card__control'
+                        loading={Boolean(memoryBusyIds[id])}
+                        disabled={Boolean(memoryBusyIds[id])}
+                        onClick={() =>
+                          void toggleConfirmation(memory, id)
+                        }
+                      >
+                        {memory.user_confirmed ? '取消确认' : '这条是准确的'}
+                      </Button>
+                      <Button
+                        className='memory-card__control'
+                        disabled={Boolean(memoryBusyIds[id])}
+                        onClick={() => void editMemory(memory, id)}
+                      >
+                        修改
+                      </Button>
+                      <Button
+                        className='memory-card__control memory-card__control--danger'
+                        disabled={Boolean(memoryBusyIds[id])}
+                        onClick={() => void removeMemory(id)}
+                      >
+                        不再记住
+                      </Button>
+                    </View>
+                  </View>
+                )}
                 <View className='memory-card__footer'>
                   <View className='memory-card__signals'>
                     {memory.emotion && (

@@ -21,6 +21,9 @@ interface MessageBubbleProps {
   isFavorite?: boolean
   favoriteBusy?: boolean
   onFavorite?: () => void
+  canBranch?: boolean
+  branchBusy?: boolean
+  onBranch?: () => void
 }
 
 export default function MessageBubble({
@@ -35,7 +38,10 @@ export default function MessageBubble({
   onResume,
   isFavorite = false,
   favoriteBusy = false,
-  onFavorite
+  onFavorite,
+  canBranch = false,
+  branchBusy = false,
+  onBranch
 }: MessageBubbleProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
 
@@ -200,6 +206,16 @@ export default function MessageBubble({
               >
                 复制回答
               </Button>
+              {canBranch && (
+                <Button
+                  className='message__branch'
+                  loading={branchBusy}
+                  disabled={branchBusy}
+                  onClick={onBranch}
+                >
+                  从这里继续
+                </Button>
+              )}
             </View>
           )}
           {showContinue && (

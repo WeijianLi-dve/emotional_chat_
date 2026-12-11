@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime
 from typing import Optional
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic.v1 import BaseModel, Field, validator
 from sqlalchemy.orm import Session
@@ -13,6 +14,7 @@ from backend.auth.security import create_access_token, hash_password, verify_pas
 from backend.auth.service import (
     authenticate_user,
     create_user,
+    get_or_create_wechat_user,
     get_user_by_username,
     serialize_user,
     validate_password,
@@ -49,6 +51,10 @@ class LoginRequest(BaseModel):
     username: str
     password: str
     mfa_code: Optional[str] = Field(None, max_length=32)
+
+
+class WechatLoginRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=512)
 
 
 class RefreshRequest(BaseModel):
@@ -189,6 +195,58 @@ async def login(
         auth_rate_limit_service.record_failure(rate_key)
         raise HTTPException(status_code=401, detail="用户名或密码错误")
     _require_mfa(db, user, payload, rate_key)
+    auth_rate_limit_service.clear(rate_key)
+    return _token_response(user, response)
+
+
+@router.post("/wechat-login")
+async def wechat_login(
+    payload: WechatLoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    if not Config.WECHAT_MINI_APP_ID or not Config.WECHAT_MINI_APP_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="微信一键登录尚未配置，请继续使用账号密码登录",
+        )
+    rate_key = (
+        f"wechat-login:"
+        f"{request.client.host if request.client else 'unknown'}"
+    )
+    if auth_rate_limit_service.is_limited(rate_key):
+        raise HTTPException(status_code=429, detail="登录尝试过多，请稍后重试")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            exchange = await client.get(
+                "https://api.weixin.qq.com/sns/jscode2session",
+                params={
+                    "appid": Config.WECHAT_MINI_APP_ID,
+                    "secret": Config.WECHAT_MINI_APP_SECRET,
+                    "js_code": payload.code,
+                    "grant_type": "authorization_code",
+                },
+            )
+            exchange.raise_for_status()
+            data = exchange.json()
+    except Exception as exc:
+        auth_rate_limit_service.record_failure(rate_key)
+        raise HTTPException(
+            status_code=503,
+            detail="微信登录服务暂时不可用，请使用账号密码登录",
+        ) from exc
+    openid = str(data.get("openid") or "").strip()
+    if not openid:
+        auth_rate_limit_service.record_failure(rate_key)
+        raise HTTPException(
+            status_code=401,
+            detail="微信登录凭证无效，请重新尝试",
+        )
+    try:
+        user = get_or_create_wechat_user(db, openid)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     auth_rate_limit_service.clear(rate_key)
     return _token_response(user, response)
 

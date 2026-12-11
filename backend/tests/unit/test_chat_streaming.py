@@ -498,3 +498,41 @@ def test_stream_prompt_contains_selected_conversation_mode(
     assert "安全风险、危机识别和求助资源规则始终优先于对话模式" in (
         messages[0]["content"]
     )
+
+
+def test_stream_prompt_uses_personal_safety_plan_without_overriding_safety():
+    service = ChatService.__new__(ChatService)
+    service.chat_engine = FakeEngine()
+
+    messages = service._build_stream_messages(
+        user_id="alice",
+        message="我今天有点撑不住了",
+        context={
+            "memories": {"all": []},
+            "personal_safety_plan": {
+                "warning_signs": ["连续失眠"],
+                "coping_steps": ["给朋友发一条消息", "离开当前环境"],
+                "safe_environment": "把药物交给家人保管",
+                "professional_contacts": [
+                    {
+                        "name": "小林",
+                        "relationship": "朋友",
+                        "phone": "",
+                    }
+                ],
+            },
+        },
+        conversation_history=[],
+        rag_sources=[],
+        rag_context="",
+        emotion="sad",
+        emotion_intensity=8.0,
+        deep_thinking=False,
+        conversation_mode="listen",
+    )
+
+    prompt = messages[0]["content"]
+    assert "用户预先写下的安心计划" in prompt
+    assert "给朋友发一条消息" in prompt
+    assert "不要无故提及这份计划" in prompt
+    assert "安全风险、危机识别和求助资源规则始终优先" in prompt

@@ -51,12 +51,12 @@
 
   &__action {
     margin: 0;
-    padding: 0 20rpx;
+    padding: 0 15rpx;
     border: 1rpx solid rgba(63, 106, 96, 0.16);
     border-radius: 999rpx;
     background: rgba(255, 255, 255, 0.58);
     color: #41675e;
-    font-size: 23rpx;
+    font-size: 22rpx;
     line-height: 58rpx;
     transition:
       background-color 150ms ease,
@@ -201,7 +201,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 14rpx;
-    margin-top: 44rpx;
+    margin-top: 28rpx;
   }
 
   &__starter {
@@ -221,6 +221,124 @@
     &--pressed {
       background: #e6f0ec;
       transform: translateX(2rpx);
+    }
+  }
+}
+
+.chat-support-now {
+  margin-top: 34rpx;
+  padding: 24rpx;
+  border: 1rpx solid rgba(71, 119, 108, 0.22);
+  border-radius: 26rpx;
+  background:
+    radial-gradient(circle at 100% 0, rgba(214, 184, 117, 0.18), transparent 40%),
+    #e7f1ed;
+  box-shadow: 0 14rpx 34rpx rgba(42, 79, 70, 0.08);
+
+  &__label {
+    display: block;
+    color: #526e66;
+    font-size: 20rpx;
+  }
+
+  &__copy {
+    display: block;
+    margin-top: 7rpx;
+    color: #557069;
+    font-size: 22rpx;
+    line-height: 1.6;
+  }
+
+  &__primary {
+    width: 100%;
+    margin: 18rpx 0 0;
+    padding: 0;
+    border-radius: 18rpx;
+    background: #2f655b;
+    color: #f8fcfa;
+    font-size: 27rpx;
+    line-height: 76rpx;
+  }
+
+  &__options {
+    display: flex;
+    gap: 10rpx;
+    margin-top: 10rpx;
+
+    button {
+      flex: 1;
+      margin: 0;
+      padding: 0 10rpx;
+      border: 1rpx solid #bed4cc;
+      border-radius: 16rpx;
+      background: rgba(255, 255, 255, 0.58);
+      color: #41675e;
+      font-size: 21rpx;
+      line-height: 58rpx;
+    }
+  }
+}
+
+.chat-recap {
+  margin: 18rpx 30rpx 8rpx;
+  padding: 24rpx;
+  border: 1rpx solid #cfdfd9;
+  border-radius: 24rpx;
+  background: #f8fbf9;
+
+  &__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16rpx;
+  }
+
+  &__label {
+    display: block;
+    color: #6b827a;
+    font-size: 19rpx;
+  }
+
+  &__title {
+    display: block;
+    margin-top: 5rpx;
+    color: #2c5149;
+    font-family: 'Songti SC', 'STSong', serif;
+    font-size: 28rpx;
+    font-weight: 600;
+  }
+
+  &__close {
+    flex: none;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: #667d76;
+    font-size: 20rpx;
+  }
+
+  &__summary {
+    display: block;
+    margin-top: 16rpx;
+    color: #536b64;
+    font-size: 22rpx;
+    line-height: 1.7;
+  }
+
+  &__facts {
+    margin-top: 14rpx;
+    padding-top: 12rpx;
+    border-top: 1rpx solid #e2ebe7;
+  }
+
+  &__fact {
+    display: block;
+    color: #405f57;
+    font-size: 21rpx;
+    line-height: 1.6;
+
+    & + & {
+      margin-top: 7rpx;
     }
   }
 }

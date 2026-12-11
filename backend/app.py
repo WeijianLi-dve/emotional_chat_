@@ -275,6 +275,7 @@ def create_app() -> FastAPI:
         "/openapi.json",
         "/metrics",
         "/auth/login",
+        "/auth/wechat-login",
         "/auth/admin/login",
         "/auth/register",
         "/auth/refresh",

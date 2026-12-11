@@ -1,0 +1,66 @@
+.voice-input {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  flex: none;
+  width: 78rpx;
+  height: 78rpx;
+  margin: 0;
+  padding: 0;
+  border: 1rpx solid #d4e2dd;
+  border-radius: 24rpx;
+  background: #f5faf7;
+  color: #4d6b63;
+  line-height: 1;
+
+  &::after {
+    border: 0;
+  }
+
+  &__mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30rpx;
+    height: 30rpx;
+    border: 3rpx solid currentColor;
+    border-radius: 50%;
+    box-sizing: border-box;
+
+    view {
+      width: 8rpx;
+      height: 14rpx;
+      border-radius: 999rpx;
+      background: currentColor;
+    }
+  }
+
+  &__label {
+    margin-top: 5rpx;
+    font-size: 17rpx;
+  }
+
+  &--recording {
+    border-color: #d6a497;
+    background: #fff1ed;
+    color: #a35449;
+    animation: voice-pulse 1.3s ease-in-out infinite;
+  }
+
+  &--busy {
+    opacity: 0.65;
+  }
+}
+
+@keyframes voice-pulse {
+  50% {
+    box-shadow: 0 0 0 8rpx rgba(163, 84, 73, 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-input--recording {
+    animation: none;
+  }
+}

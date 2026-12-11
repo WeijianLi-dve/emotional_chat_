@@ -980,6 +980,138 @@ class PersonalProductService:
             ),
         }
 
+    def emotion_action_plan(
+        self,
+        user_id: str,
+        *,
+        mood: str,
+        intensity: int,
+        note: str = "",
+    ) -> Dict[str, Any]:
+        """Turn a saved mood into one small, user-controlled next step."""
+        from backend.services.personal_growth_workspace_service import (
+            SELF_HELP_CONTENT,
+        )
+
+        mood_key = (mood or "neutral").strip().lower()
+        intensity = max(1, min(int(intensity or 5), 10))
+        practice_map = {
+            "anxious": "breathing_4_6",
+            "stressed": "breathing_4_6",
+            "angry": "light_stretch",
+            "sad": "grounding_54321",
+            "lonely": "social_connection",
+            "tired": "sleep_wind_down",
+            "confused": "grounding_54321",
+            "calm": "mood_template_gratitude",
+            "happy": "mood_template_gratitude",
+        }
+        content_id = (
+            "grounding_54321"
+            if intensity >= 8
+            else practice_map.get(mood_key, "breathing_4_6")
+        )
+        practice = next(
+            (
+                item
+                for item in SELF_HELP_CONTENT
+                if item["content_id"] == content_id
+            ),
+            SELF_HELP_CONTENT[0],
+        )
+        with DatabaseManager() as db:
+            helpful_rows = (
+                db.db.query(SelfHelpPracticeRecord)
+                .filter(
+                    SelfHelpPracticeRecord.user_id == user_id,
+                    SelfHelpPracticeRecord.helpful == True,
+                )
+                .order_by(SelfHelpPracticeRecord.created_at.desc())
+                .limit(30)
+                .all()
+            )
+            has_safety_plan = (
+                db.db.query(PersonalSafetyPlan)
+                .filter(PersonalSafetyPlan.user_id == user_id)
+                .first()
+                is not None
+            )
+        if helpful_rows:
+            helpful_ids = Counter(
+                row.content_id for row in helpful_rows if row.content_id
+            )
+            preferred_id = helpful_ids.most_common(1)[0][0]
+            preferred_practice = next(
+                (
+                    item
+                    for item in SELF_HELP_CONTENT
+                    if item["content_id"] == preferred_id
+                ),
+                None,
+            )
+            if preferred_practice and intensity < 8:
+                practice = preferred_practice
+
+        mood_labels = {
+            "anxious": "焦虑",
+            "stressed": "紧张",
+            "sad": "低落",
+            "lonely": "孤单",
+            "angry": "生气",
+            "tired": "疲惫",
+            "confused": "混乱",
+            "calm": "安定",
+            "happy": "轻快",
+        }
+        mood_label = mood_labels.get(mood_key, "此刻的感受")
+        if intensity >= 8:
+            summary = "这次感受比较强。先让身体稳定下来，再决定要不要继续梳理。"
+        elif mood_key in {"sad", "lonely", "tired"}:
+            summary = "现在不需要一次解决全部，先选一个能让身体或连接感好一点的小动作。"
+        else:
+            summary = f"你已经看见了自己的「{mood_label}」。下一步只需要足够小。"
+
+        return {
+            "mood": mood_key,
+            "intensity": intensity,
+            "summary": summary,
+            "options": [
+                {
+                    "type": "practice",
+                    "title": practice["title"],
+                    "description": practice["description"],
+                    "content_id": practice["content_id"],
+                    "duration_seconds": practice["duration_seconds"],
+                },
+                {
+                    "type": "chat",
+                    "title": "把刚才的感受接着说",
+                    "description": "带着这次情绪记录继续聊，不需要重新解释一遍。",
+                    "prompt": (
+                        f"我刚记录下自己感到{mood_label}，强度是"
+                        f"{intensity}/10。"
+                        + (f"我还写下了：{note.strip()[:300]}" if note.strip() else "")
+                        + "先陪我把这一刻说清楚。"
+                    ),
+                    "conversation_mode": "listen",
+                },
+                {
+                    "type": "safety_plan",
+                    "title": "查看安心计划" if has_safety_plan else "准备一份安心计划",
+                    "description": (
+                        "看看自己提前写下的信号和应对步骤。"
+                        if has_safety_plan
+                        else "提前写下难熬时可以做什么，下次会更容易行动。"
+                    ),
+                    "available": has_safety_plan,
+                },
+            ],
+            "privacy_note": (
+                "建议来自你刚刚记录的情绪和你自己反馈过的练习，"
+                "不构成诊断，也不要求你执行。"
+            ),
+        }
+
     def practice_effects(self, user_id: str) -> Dict[str, Any]:
         with DatabaseManager() as db:
             rows = (
