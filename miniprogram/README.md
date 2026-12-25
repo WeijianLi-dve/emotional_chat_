@@ -29,7 +29,9 @@ HBuilderX，使用 Taro CLI 构建，产物由微信开发者工具打开。
   `subpackages/personal` 分包
 - 情绪趋势、情绪分布、即时文字情绪分析和一分钟呼吸
 - 每日情绪签到：感受、强度与一句话可写入成长记录，并回看最近记录
-- 十四天情绪潮汐柱状图和本月情绪日历热力图，可点选日期查看当天状态
+- 十四天情绪潮汐柱状图和“日历 + 每日情绪明信片”：当前自然年 1–12 月按需加载；
+  点击日期或左右滑动内容时会请求当天详情接口，日历选中态同步更新，再以淡入方式
+  展示当天的情绪、强度、记录与日记片段
 - 即时情绪分析复用服务端危机识别，高风险内容优先展示求助资源
 - 情绪一句话可直接带入聊天继续讨论
 - 情绪记录保存后生成“练习、继续聊、查看安心计划”的下一步建议
@@ -191,6 +193,8 @@ Taro 4.3.3 的小程序 Webpack 插件会把运行库内部的
 - `DELETE /memory/users/{user_id}/memories`
 - `POST /growth/journal`
 - `GET /growth/journal`
+- `GET /growth/calendar`
+- `GET /growth/calendar/day?date=YYYY-MM-DD`
 - `GET /personal/dashboard`
 - `GET /personal/safety-plan`
 - `PUT /personal/safety-plan`

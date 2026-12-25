@@ -6,6 +6,7 @@ import type {
   ConversationSummaryResult,
   EmotionActionPlan,
   EmotionCalendar,
+  EmotionCalendarDayDetail,
   EmotionAnalysisResult,
   EmotionDashboard,
   EmotionTrend,
@@ -1011,6 +1012,14 @@ export async function getEmotionCalendar(
 ): Promise<EmotionCalendar> {
   return request<EmotionCalendar>(
     `/growth/calendar?year=${year}&month=${month}`
+  )
+}
+
+export async function getEmotionCalendarDay(
+  date: string
+): Promise<EmotionCalendarDayDetail> {
+  return request<EmotionCalendarDayDetail>(
+    `/growth/calendar/day?date=${encodeURIComponent(date)}`
   )
 }
 

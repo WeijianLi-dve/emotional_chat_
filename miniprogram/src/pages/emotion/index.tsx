@@ -9,7 +9,7 @@ import Taro, {
   useDidShow,
   usePullDownRefresh
 } from '@tarojs/taro'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import CrisisPanel from '../../components/CrisisPanel'
 import EmotionCharts from '../../components/EmotionCharts'
 import {
@@ -19,6 +19,7 @@ import {
   friendlyError,
   getEmotionActionPlan,
   getEmotionCalendar,
+  getEmotionCalendarDay,
   getEmotionTrend,
   getMoodJournals,
   getPersonalDashboard
@@ -87,10 +88,64 @@ export default function EmotionPage() {
   const loadingRef = useRef(false)
   const breathingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const routeToLogin = () => {
+  const routeToLogin = useCallback(() => {
     clearAuth()
     Taro.reLaunch({ url: '/pages/login/index' })
-  }
+  }, [])
+
+  const loadCalendarMonth = useCallback(
+    async (targetYear: number, targetMonth: number) => {
+      try {
+        const calendar = await getEmotionCalendar(
+          targetYear,
+          targetMonth
+        )
+        setCalendars((previous) =>
+          [
+            ...previous.filter(
+              (item) =>
+                item.year !== calendar.year ||
+                item.month !== calendar.month
+            ),
+            calendar
+          ].sort(
+            (left, right) =>
+              left.year * 100 +
+              left.month -
+              (right.year * 100 + right.month)
+          )
+        )
+        return calendar
+      } catch (calendarError) {
+        if (
+          calendarError instanceof ApiError &&
+          calendarError.statusCode === 401
+        ) {
+          routeToLogin()
+          return null
+        }
+        throw calendarError
+      }
+    },
+    [routeToLogin]
+  )
+
+  const loadCalendarDay = useCallback(
+    async (date: string) => {
+      try {
+        return await getEmotionCalendarDay(date)
+      } catch (calendarError) {
+        if (
+          calendarError instanceof ApiError &&
+          calendarError.statusCode === 401
+        ) {
+          routeToLogin()
+        }
+        throw calendarError
+      }
+    },
+    [routeToLogin]
+  )
 
   const stopBreathing = () => {
     if (breathingTimerRef.current) {
@@ -520,7 +575,14 @@ export default function EmotionPage() {
         </View>
       )}
 
-      {calendars.length > 0 && <EmotionCharts calendars={calendars} />}
+      {calendars.length > 0 && (
+        <EmotionCharts
+          calendars={calendars}
+          year={new Date().getFullYear()}
+          onRequestMonth={loadCalendarMonth}
+          onRequestDay={loadCalendarDay}
+        />
+      )}
 
       <View className='emotion-panel'>
         <View className='emotion-panel__heading'>

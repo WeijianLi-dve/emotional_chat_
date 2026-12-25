@@ -12,8 +12,10 @@ from backend.database import (
     EmotionAnalysis,
     GrowthPlan,
     GrowthPlanCheckin,
+    MoodJournalEntry,
 )
 from backend.services import growth_service as growth_module
+from backend.services.field_encryption import encrypt_sensitive_field
 from backend.services.growth_service import GrowthService
 
 
@@ -226,6 +228,51 @@ def test_emotion_calendar_uses_chat_message_emotions_without_double_counting(
     assert day["mixed_emotion"] is True
     assert day["emotions"] == {"neutral": 1, "sad": 1, "lonely": 1}
     assert day["emotion_mix"][0]["emotion"] == "sad"
+
+
+def test_emotion_calendar_day_returns_only_owned_journal_notes(
+    growth_service_with_db,
+):
+    service = growth_service_with_db
+    with service._test_session_factory() as db:
+        db.add_all(
+            [
+                MoodJournalEntry(
+                    entry_id="journal_alice",
+                    user_id="alice",
+                    mood="anxious",
+                    intensity=7,
+                    note=encrypt_sensitive_field("那天心里有点乱"),
+                    tags="[]",
+                    created_at=datetime(2026, 11, 21, 2, 0),
+                ),
+                MoodJournalEntry(
+                    entry_id="journal_bob",
+                    user_id="bob",
+                    mood="calm",
+                    intensity=4,
+                    note=encrypt_sensitive_field("不属于 alice 的记录"),
+                    tags="[]",
+                    created_at=datetime(2026, 11, 21, 2, 0),
+                ),
+            ]
+        )
+        db.commit()
+
+    detail = service.emotion_calendar_day(
+        "alice",
+        date_value="2026-11-21",
+    )
+
+    assert detail["date"] == "2026-11-21"
+    assert detail["journal_entries"] == 1
+    assert [item["entry_id"] for item in detail["journals"]] == [
+        "journal_alice"
+    ]
+    assert detail["journals"][0]["note"] == "那天心里有点乱"
+
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        service.emotion_calendar_day("alice", date_value="2026/11/21")
 
 
 def test_list_plans_hides_legacy_duplicate_active_titles(

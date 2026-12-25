@@ -147,6 +147,20 @@ async def get_emotion_calendar(
     )
 
 
+@router.get("/calendar/day")
+async def get_emotion_calendar_day(
+    request: Request,
+    date: str,
+):
+    try:
+        return growth_service.emotion_calendar_day(
+            get_current_user_id(request),
+            date_value=date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/plans")
 async def list_growth_plans(request: Request):
     return {"plans": growth_service.list_plans(get_current_user_id(request))}

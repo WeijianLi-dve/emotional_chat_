@@ -12,6 +12,16 @@ import {
 } from '../src/utils/links'
 import { parseApiDate } from '../src/utils/format'
 import {
+  calendarDateKey,
+  calendarDayMoodCounts,
+  defaultCalendarDate,
+  emotionSceneMeta,
+  findCalendarForDate,
+  journalEntryDateKey,
+  swipeTargetDate
+} from '../src/utils/emotionCalendar'
+import { dayReflection } from '../src/utils/emotionReflections'
+import {
   carePracticeProgress,
   createCarePracticeSession,
   isCarePracticeSession,
@@ -137,5 +147,120 @@ assert.equal(restoredCareSession.remainingSeconds, 580)
 assert.equal(restoredCareSession.deadlineAt, undefined)
 assert.equal(isCarePracticeSession(restoredCareSession), true)
 assert.equal(isCarePracticeSession({ contentId: 'broken' }), false)
+
+assert.equal(calendarDateKey(2026, 3, 8), '2026-03-08')
+
+const activeCalendar = {
+  year: 2026,
+  month: 12,
+  active_days: 1,
+  total_analyses: 2,
+  average_intensity: 4.2,
+  dominant_emotion: 'calm',
+  days: [
+    {
+      date: '2026-12-11',
+      analysis_count: 2,
+      average_intensity: 4.2,
+      dominant_emotion: 'calm',
+      checkins: 1,
+      journal_entries: 1,
+      journal_moods: { calm: 1 },
+      emotions: { calm: 2 },
+      checkin_moods: { happy: 1 }
+    },
+    {
+      date: '2026-12-12',
+      analysis_count: 0,
+      average_intensity: 0,
+      dominant_emotion: null,
+      checkins: 0,
+      journal_entries: 0
+    }
+  ]
+}
+const previousCalendar = {
+  ...activeCalendar,
+  month: 11,
+  days: [
+    {
+      ...activeCalendar.days[1],
+      date: '2026-11-30'
+    }
+  ]
+}
+
+assert.equal(
+  defaultCalendarDate(
+    activeCalendar,
+    new Date(2026, 11, 25)
+  ),
+  '2026-12-11'
+)
+assert.equal(
+  defaultCalendarDate(
+    { ...activeCalendar, days: [activeCalendar.days[1]] },
+    new Date(2026, 11, 25)
+  ),
+  '2026-12-25'
+)
+assert.equal(
+  findCalendarForDate(
+    [previousCalendar, activeCalendar],
+    '2026-11-30'
+  )?.month,
+  11
+)
+assert.deepEqual(calendarDayMoodCounts(activeCalendar.days[0]), [
+  ['calm', 3],
+  ['happy', 1]
+])
+assert.deepEqual(emotionSceneMeta('anxious'), {
+  tone: 'rose',
+  color: '#bd7e6e'
+})
+assert.match(
+  journalEntryDateKey('2026-12-11T02:52:11.000Z'),
+  /^\d{4}-\d{2}-\d{2}$/
+)
+assert.equal(journalEntryDateKey('not-a-date'), '')
+assert.equal(
+  swipeTargetDate(activeCalendar.days, '2026-12-11', -120, 8),
+  '2026-12-12'
+)
+assert.equal(
+  swipeTargetDate(activeCalendar.days, '2026-12-12', 120, 8),
+  '2026-12-11'
+)
+assert.equal(
+  swipeTargetDate(activeCalendar.days, '2026-12-11', -20, 4),
+  ''
+)
+assert.equal(
+  swipeTargetDate(activeCalendar.days, '2026-12-11', -120, 130),
+  ''
+)
+assert.equal(
+  swipeTargetDate(activeCalendar.days, '2026-12-12', -120, 8),
+  ''
+)
+const anxiousReflection = dayReflection(
+  'anxious',
+  true,
+  false,
+  2
+).join('')
+assert.ok(anxiousReflection.includes('确实让你有些累'))
+assert.ok(!anxiousReflection.includes('先回到一次呼吸'))
+assert.ok(
+  !dayReflection('neutral', false, false, 1)
+    .join('')
+    .includes('没有留下记录')
+)
+assert.ok(
+  dayReflection('fear', true, false, 2)
+    .join('')
+    .includes('心里像有风')
+)
 
 console.log('parser tests passed')

@@ -1,14 +1,34 @@
-import { Text, View } from '@tarojs/components'
-import { useEffect, useMemo, useState } from 'react'
+import { Button, Text, View } from '@tarojs/components'
+import type { ITouchEvent } from '@tarojs/components'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   EmotionCalendar,
-  EmotionCalendarDay
+  EmotionCalendarDay,
+  EmotionCalendarDayDetail
 } from '../types/api'
+import {
+  calendarDayIntensity,
+  calendarDayMood,
+  calendarDayMoodCounts,
+  defaultCalendarDate,
+  emotionSceneMeta,
+  findCalendarForDate,
+  isCalendarDayActive,
+  localDateKey,
+  swipeTargetDate
+} from '../utils/emotionCalendar'
+import { dayReflection } from '../utils/emotionReflections'
 import { emotionLabel } from '../utils/format'
 import './EmotionCharts.scss'
 
 interface EmotionChartsProps {
   calendars: EmotionCalendar[]
+  year: number
+  onRequestMonth: (
+    year: number,
+    month: number
+  ) => Promise<EmotionCalendar | null>
+  onRequestDay: (date: string) => Promise<EmotionCalendarDayDetail>
 }
 
 interface ChartDay {
@@ -19,55 +39,45 @@ interface ChartDay {
   source?: EmotionCalendarDay
 }
 
+interface SwipePoint {
+  x: number
+  y: number
+}
+
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 
-const EMOTION_COLORS: Record<string, string> = {
-  happy: '#d4ac65',
-  grateful: '#c99d59',
-  excited: '#d6a34e',
-  calm: '#78a699',
-  neutral: '#89a69d',
-  anxious: '#bd7e6e',
-  frustrated: '#b57667',
-  angry: '#aa655d',
-  sad: '#718fae',
-  lonely: '#8185a4',
-  tired: '#999b8e',
-  confused: '#9687a8'
+function formattedIntensity(value: number): string {
+  if (!value) {
+    return '—'
+  }
+  return Number.isInteger(value) ? String(value) : value.toFixed(1)
 }
 
-function localDateKey(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function dayMood(day?: EmotionCalendarDay): string {
-  if (!day) {
-    return ''
-  }
-  if (day.dominant_emotion) {
-    return day.dominant_emotion
-  }
-  const journalMoods = Object.entries(day.journal_moods || {}).sort(
-    (left, right) => Number(right[1]) - Number(left[1])
+export default function EmotionCharts({
+  calendars,
+  year,
+  onRequestMonth,
+  onRequestDay
+}: EmotionChartsProps) {
+  const today = new Date()
+  const todayKey = localDateKey(today)
+  const currentYearCalendars = useMemo(
+    () =>
+      calendars
+        .filter((calendar) => calendar.year === year)
+        .sort(
+          (left, right) =>
+            left.year * 100 +
+            left.month -
+            (right.year * 100 + right.month)
+        ),
+    [calendars, year]
   )
-  return journalMoods[0]?.[0] || 'neutral'
-}
+  const defaultCalendar =
+    currentYearCalendars.find(
+      (calendar) => calendar.month === today.getMonth() + 1
+    ) || currentYearCalendars[currentYearCalendars.length - 1]
 
-function dayIntensity(day?: EmotionCalendarDay): number {
-  if (!day) {
-    return 0
-  }
-  if (Number(day.average_intensity) > 0) {
-    return Number(day.average_intensity)
-  }
-  return day.journal_entries > 0 ? 5 : 0
-}
-
-export default function EmotionCharts({ calendars }: EmotionChartsProps) {
-  const currentCalendar = calendars[calendars.length - 1]
   const daysByDate = useMemo(() => {
     const map = new Map<string, EmotionCalendarDay>()
     calendars.forEach((calendar) => {
@@ -77,63 +87,205 @@ export default function EmotionCharts({ calendars }: EmotionChartsProps) {
   }, [calendars])
 
   const tideDays = useMemo<ChartDay[]>(() => {
-    const today = new Date()
+    const reference = new Date()
     return Array.from({ length: 14 }, (_, index) => {
-      const date = new Date(today)
-      date.setDate(today.getDate() - (13 - index))
+      const date = new Date(reference)
+      date.setDate(reference.getDate() - (13 - index))
       const key = localDateKey(date)
       const source = daysByDate.get(key)
-      const intensity = dayIntensity(source)
       return {
         date: key,
-        intensity,
-        active: Boolean(
-          source &&
-            (source.analysis_count ||
-              source.checkins ||
-              source.journal_entries)
-        ),
-        emotion: dayMood(source) || 'neutral',
+        intensity: calendarDayIntensity(source),
+        active: isCalendarDayActive(source),
+        emotion: calendarDayMood(source) || 'neutral',
         source
       }
     })
   }, [daysByDate])
 
-  const monthDays = useMemo(
-    () => currentCalendar?.days || [],
-    [currentCalendar]
+  const [selectedMonth, setSelectedMonth] = useState(
+    () => defaultCalendar?.month || today.getMonth() + 1
   )
-  const defaultSelectedDate = useMemo(() => {
-    return (
-      [...monthDays]
-        .reverse()
-        .find(
-          (day) =>
-            day.analysis_count || day.checkins || day.journal_entries
-        )?.date || ''
-    )
-  }, [monthDays])
-  const [selectedDate, setSelectedDate] = useState(defaultSelectedDate)
+  const [selectedDate, setSelectedDate] = useState(() =>
+    defaultCalendar ? defaultCalendarDate(defaultCalendar) : ''
+  )
+  const [dayDetail, setDayDetail] =
+    useState<EmotionCalendarDayDetail | null>(null)
+  const [dayLoading, setDayLoading] = useState(false)
+  const [dayError, setDayError] = useState('')
+  const [dayRequestVersion, setDayRequestVersion] = useState(0)
+  const [monthLoading, setMonthLoading] = useState(false)
+  const [monthError, setMonthError] = useState('')
+  const dayRequestSequence = useRef(0)
+  const swipeStart = useRef<SwipePoint | null>(null)
+
+  const selectedCalendar =
+    currentYearCalendars.find(
+      (calendar) => calendar.month === selectedMonth
+    ) || defaultCalendar
+  const selectedDays = selectedCalendar?.days || []
 
   useEffect(() => {
-    const selectedStillExists = monthDays.some(
-      (day) => day.date === selectedDate
-    )
-    if (!selectedStillExists) {
-      setSelectedDate(defaultSelectedDate)
+    if (selectedCalendar) {
+      if (
+        !selectedCalendar.days.some(
+          (day) => day.date === selectedDate
+        )
+      ) {
+        setSelectedMonth(selectedCalendar.month)
+        setSelectedDate(defaultCalendarDate(selectedCalendar))
+      }
+      return
     }
-  }, [defaultSelectedDate, monthDays, selectedDate])
+  }, [defaultCalendar, selectedCalendar, selectedDate])
 
-  const selectedDay = daysByDate.get(selectedDate)
-  const selectedIntensity = dayIntensity(selectedDay)
-  const leadingBlankCount = currentCalendar
-    ? (new Date(currentCalendar.year, currentCalendar.month - 1, 1).getDay() +
+  useEffect(() => {
+    if (!selectedDate) {
+      setDayDetail(null)
+      setDayLoading(false)
+      return
+    }
+    const requestId = ++dayRequestSequence.current
+    setDayLoading(true)
+    setDayError('')
+    setDayDetail(null)
+    onRequestDay(selectedDate)
+      .then((detail) => {
+        if (requestId !== dayRequestSequence.current) {
+          return
+        }
+        setDayDetail(detail)
+      })
+      .catch(() => {
+        if (requestId === dayRequestSequence.current) {
+          setDayError('这一页暂时没有翻开，再试一次好吗？')
+        }
+      })
+      .finally(() => {
+        if (requestId === dayRequestSequence.current) {
+          setDayLoading(false)
+        }
+      })
+  }, [dayRequestVersion, onRequestDay, selectedDate])
+
+  const selectedSummary = daysByDate.get(selectedDate)
+  const selectedActive = isCalendarDayActive(selectedSummary)
+  const selectedIntensity = calendarDayIntensity(selectedSummary)
+  const selectedFuture = Boolean(selectedDate && selectedDate > todayKey)
+  const selectedEmotion = calendarDayMood(selectedSummary)
+  const selectedEmotionName =
+    emotionLabel(selectedEmotion) || selectedEmotion
+  const selectedIndex = Math.max(
+    0,
+    selectedDays.findIndex((day) => day.date === selectedDate)
+  )
+  const leadingBlankCount = selectedCalendar
+    ? (new Date(
+        selectedCalendar.year,
+        selectedCalendar.month - 1,
+        1
+      ).getDay() +
         6) %
       7
     : 0
-  const activeMonthDays = monthDays.filter(
-    (day) => day.analysis_count || day.checkins || day.journal_entries
-  ).length
+  const selectedWeekday = (leadingBlankCount + selectedIndex) % 7
+  const activeMonthDays = selectedCalendar
+    ? selectedCalendar.active_days ||
+      selectedDays.filter(isCalendarDayActive).length
+    : 0
+  const bridgeTitle = selectedActive
+    ? `${selectedEmotionName} · 强度 ${formattedIntensity(
+        selectedIntensity
+      )} / 10`
+    : selectedFuture
+      ? '这一天，是一封还没拆开的信'
+      : '这一天，也安静地属于你'
+
+  const chooseDate = (date: string) => {
+    const targetCalendar = findCalendarForDate(calendars, date)
+    if (!targetCalendar || targetCalendar.year !== year) {
+      return
+    }
+    setSelectedMonth(targetCalendar.month)
+    if (date === selectedDate) {
+      setDayRequestVersion((version) => version + 1)
+      return
+    }
+    setSelectedDate(date)
+  }
+
+  const changeMonth = async (offset: number) => {
+    if (monthLoading) {
+      return
+    }
+    const targetMonth = selectedMonth + offset
+    if (targetMonth < 1 || targetMonth > 12) {
+      return
+    }
+    setMonthError('')
+    const cached = currentYearCalendars.find(
+      (calendar) => calendar.month === targetMonth
+    )
+    if (cached) {
+      setSelectedMonth(targetMonth)
+      setSelectedDate(defaultCalendarDate(cached))
+      return
+    }
+    setMonthLoading(true)
+    try {
+      const loaded = await onRequestMonth(year, targetMonth)
+      if (loaded) {
+        setSelectedMonth(targetMonth)
+        setSelectedDate(defaultCalendarDate(loaded))
+      }
+    } catch {
+      setMonthError('这个月暂时没有翻开，再试一次好吗？')
+    } finally {
+      setMonthLoading(false)
+    }
+  }
+
+  const startDaySwipe = (event: ITouchEvent) => {
+    const touch = event.touches[0]
+    if (touch) {
+      swipeStart.current = {
+        x: touch.clientX,
+        y: touch.clientY
+      }
+    }
+  }
+
+  const finishDaySwipe = (event: ITouchEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start) {
+      return
+    }
+    const touch = event.changedTouches[0] || event.touches[0]
+    if (!touch) {
+      return
+    }
+    const deltaX = touch.clientX - start.x
+    const deltaY = touch.clientY - start.y
+    const targetDate = swipeTargetDate(
+      selectedDays,
+      selectedDate,
+      deltaX,
+      deltaY
+    )
+    if (!targetDate) {
+      return
+    }
+    chooseDate(targetDate)
+  }
+
+  const retrySelectedDay = () => {
+    setDayRequestVersion((version) => version + 1)
+  }
+
+  if (!selectedCalendar) {
+    return null
+  }
 
   return (
     <>
@@ -161,14 +313,15 @@ export default function EmotionCharts({ calendars }: EmotionChartsProps) {
               const height = day.intensity
                 ? Math.max(10, Math.min(100, day.intensity * 10))
                 : 4
-              const showLabel = index === 0 || index === 13 || index % 4 === 0
+              const showLabel =
+                index === 0 || index === 13 || index % 4 === 0
               return (
                 <View
                   key={day.date}
                   className='tide-chart__column'
                   onClick={() => {
-                    if (day.active) {
-                      setSelectedDate(day.date)
+                    if (day.active && day.date.startsWith(`${year}-`)) {
+                      chooseDate(day.date)
                     }
                   }}
                 >
@@ -184,13 +337,15 @@ export default function EmotionCharts({ calendars }: EmotionChartsProps) {
                       style={{
                         height: `${height}%`,
                         backgroundColor: day.active
-                          ? EMOTION_COLORS[day.emotion] || '#7b9b92'
+                          ? emotionSceneMeta(day.emotion).color
                           : undefined
                       }}
                     />
                   </View>
                   <Text className='tide-chart__label'>
-                    {showLabel ? day.date.slice(5).replace('-', '/') : ''}
+                    {showLabel
+                      ? day.date.slice(5).replace('-', '/')
+                      : ''}
                   </Text>
                 </View>
               )
@@ -199,7 +354,7 @@ export default function EmotionCharts({ calendars }: EmotionChartsProps) {
         </View>
 
         <View className='chart-detail'>
-          {selectedDay ? (
+          {selectedActive ? (
             <>
               <View className='chart-detail__main'>
                 <Text className='chart-detail__date'>
@@ -208,16 +363,14 @@ export default function EmotionCharts({ calendars }: EmotionChartsProps) {
                   )}日`}
                 </Text>
                 <Text className='chart-detail__emotion'>
-                  {emotionLabel(dayMood(selectedDay)) ||
-                    dayMood(selectedDay) ||
-                    '有记录'}
+                  {selectedEmotionName}
                 </Text>
               </View>
               <Text className='chart-detail__meta'>
-                强度 {selectedIntensity || '—'} · 对话{' '}
-                {selectedDay.analysis_count || 0} 次 · 记录{' '}
-                {(selectedDay.journal_entries || 0) +
-                  (selectedDay.checkins || 0)}{' '}
+                强度 {formattedIntensity(selectedIntensity)} · 对话{' '}
+                {selectedSummary?.analysis_count || 0} 次 · 记录{' '}
+                {(selectedSummary?.journal_entries || 0) +
+                  (selectedSummary?.checkins || 0)}{' '}
                 条
               </Text>
             </>
@@ -229,84 +382,276 @@ export default function EmotionCharts({ calendars }: EmotionChartsProps) {
         </View>
       </View>
 
-      <View className='emotion-panel emotion-chart-panel'>
-        <View className='emotion-panel__heading'>
-          <View>
-            <Text className='emotion-panel__title'>本月情绪日历</Text>
-            <Text className='emotion-panel__copy'>
-              颜色越深，代表当天的情绪记录越集中。
-            </Text>
+      <View className='calendar-story'>
+        <View className='calendar-story__header'>
+          <Button
+            className={`calendar-story__arrow ${
+              selectedMonth <= 1 || monthLoading
+                ? 'calendar-story__arrow--disabled'
+                : ''
+            }`}
+            hoverClass='calendar-story__arrow--pressed'
+            disabled={selectedMonth <= 1 || monthLoading}
+            onClick={() => void changeMonth(-1)}
+          >
+            ‹
+          </Button>
+          <View className='calendar-story__month-title'>
+            <Text>{year}</Text>
+            <Text className='calendar-story__slash'>/</Text>
+            <Text>{String(selectedMonth).padStart(2, '0')}</Text>
           </View>
-          <Text className='emotion-panel__sample'>
-            {activeMonthDays} 个活跃日
+          <Button
+            className={`calendar-story__arrow ${
+              selectedMonth >= 12 || monthLoading
+                ? 'calendar-story__arrow--disabled'
+                : ''
+            }`}
+            hoverClass='calendar-story__arrow--pressed'
+            disabled={selectedMonth >= 12 || monthLoading}
+            onClick={() => void changeMonth(1)}
+          >
+            ›
+          </Button>
+          <View className='calendar-story__badge'>
+            {monthLoading ? (
+              <Text>正在翻月</Text>
+            ) : (
+              <>
+                <Text className='calendar-story__badge-number'>
+                  {activeMonthDays}
+                </Text>
+                <Text>个活跃日</Text>
+              </>
+            )}
+          </View>
+        </View>
+
+        {monthError && (
+          <Text className='calendar-story__month-error'>{monthError}</Text>
+        )}
+
+        <View className='calendar-story__weekdays'>
+          {WEEKDAYS.map((weekday) => (
+            <Text key={weekday}>{weekday}</Text>
+          ))}
+        </View>
+
+        <View className='calendar-story__grid'>
+          {Array.from({ length: leadingBlankCount }, (_, index) => (
+            <View
+              key={`blank-${index}`}
+              className='calendar-story__blank'
+            />
+          ))}
+          {selectedDays.map((day) => {
+            const active = isCalendarDayActive(day)
+            const emotion = calendarDayMood(day)
+            const future = day.date > todayKey
+            const selected = selectedDate === day.date
+            return (
+              <Button
+                key={day.date}
+                className={`calendar-day ${
+                  selected ? 'calendar-day--selected' : ''
+                } ${future ? 'calendar-day--future' : ''} ${
+                  active ? 'calendar-day--active' : ''
+                }`}
+                hoverClass='calendar-day--pressed'
+                onClick={() => chooseDate(day.date)}
+              >
+                <Text className='calendar-day__number'>
+                  {Number(day.date.slice(-2))}
+                </Text>
+                <View
+                  className='calendar-day__dot'
+                  style={{
+                    backgroundColor: active
+                      ? emotionSceneMeta(emotion).color
+                      : undefined
+                  }}
+                />
+              </Button>
+            )
+          })}
+        </View>
+
+        <View className='calendar-story__bridge'>
+          <View
+            className='calendar-story__pointer'
+            style={{
+              left: `${((selectedWeekday + 0.5) / 7) * 100}%`
+            }}
+          />
+          <Text className='calendar-story__bridge-title'>
+            {bridgeTitle}
           </Text>
         </View>
 
-        <View className='mood-calendar'>
-          <View className='mood-calendar__weekdays'>
-            {WEEKDAYS.map((weekday) => (
-              <Text key={weekday}>{weekday}</Text>
-            ))}
-          </View>
-          <View className='mood-calendar__grid'>
-            {Array.from({ length: leadingBlankCount }, (_, index) => (
-              <View
-                key={`blank-${index}`}
-                className='mood-calendar__blank'
-              />
-            ))}
-            {monthDays.map((day) => {
-              const active = Boolean(
-                day.analysis_count || day.checkins || day.journal_entries
-              )
-              const emotion = dayMood(day)
-              const intensity = dayIntensity(day)
-              return (
-                <View
-                  key={day.date}
-                  className={`mood-calendar__day ${
-                    active ? 'mood-calendar__day--active' : ''
-                  } ${
-                    selectedDate === day.date
-                      ? 'mood-calendar__day--selected'
-                      : ''
-                  }`}
-                  onClick={() => {
-                    if (active) {
-                      setSelectedDate(day.date)
-                    }
-                  }}
-                >
-                  {active && (
-                    <View
-                      className='mood-calendar__wash'
-                      style={{
-                        backgroundColor:
-                          EMOTION_COLORS[emotion] || '#86a89e',
-                        opacity: Math.max(
-                          0.28,
-                          Math.min(0.9, 0.28 + intensity / 14)
-                        )
-                      }}
-                    />
-                  )}
-                  <Text>{Number(day.date.slice(-2))}</Text>
-                </View>
-              )
-            })}
-          </View>
-        </View>
-
-        <View className='mood-calendar__legend'>
-          {['happy', 'calm', 'anxious', 'sad'].map((emotion) => (
-            <View key={emotion} className='mood-calendar__legend-item'>
-              <View
-                className='mood-calendar__legend-dot'
-                style={{ backgroundColor: EMOTION_COLORS[emotion] }}
-              />
-              <Text>{emotionLabel(emotion)}</Text>
+        <View
+          className='calendar-story__detail'
+          onTouchStart={startDaySwipe}
+          onTouchEnd={finishDaySwipe}
+          onTouchCancel={() => {
+            swipeStart.current = null
+          }}
+        >
+          {dayLoading && !dayError && (
+            <View className='day-story day-story--loading'>
+              <Text className='day-story__loading-mark'>…</Text>
+              <Text className='day-story__loading-copy'>
+                正在轻轻翻开这一天
+              </Text>
             </View>
-          ))}
+          )}
+
+          {dayError && !dayLoading && (
+            <View className='day-story day-story--error'>
+              <Text className='day-story__loading-copy'>
+                {dayError}
+              </Text>
+              <Button
+                className='day-story__retry'
+                hoverClass='day-story__retry--pressed'
+                onClick={retrySelectedDay}
+              >
+                再试一次
+              </Button>
+            </View>
+          )}
+
+          {dayDetail &&
+            !dayLoading &&
+            !dayError &&
+            dayDetail.date === selectedDate && (
+              <View
+                key={dayDetail.date}
+                className='day-story day-story--ready'
+              >
+                <View className='day-story__date-row'>
+                  <Text className='day-story__day'>
+                    {Number(dayDetail.date.slice(-2))}
+                  </Text>
+                  <View className='day-story__month-block'>
+                    <Text className='day-story__month'>
+                      {Number(dayDetail.date.slice(5, 7))}月
+                    </Text>
+                    <Text className='day-story__year'>
+                      {dayDetail.date.slice(0, 4)}
+                    </Text>
+                  </View>
+                </View>
+
+                {(() => {
+                  const active = isCalendarDayActive(dayDetail)
+                  const future = dayDetail.date > todayKey
+                  const dayNumber = Number(dayDetail.date.slice(-2))
+                  const emotion = calendarDayMood(dayDetail)
+                  const intensity = calendarDayIntensity(dayDetail)
+                  const scene = emotionSceneMeta(
+                    active ? emotion : undefined
+                  )
+                  const sceneEmotion =
+                    active && emotion
+                      ? emotionLabel(emotion) || emotion
+                      : future
+                        ? '还在前面'
+                        : '安静经过'
+                  const sceneMeta = active
+                    ? `对话 ${dayDetail.analysis_count || 0} · 记录 ${
+                        (dayDetail.journal_entries || 0) +
+                        (dayDetail.checkins || 0)
+                      } · 强度 ${formattedIntensity(intensity)}/10`
+                    : future
+                      ? '等那一天来了，我们再慢慢看'
+                      : '没留下情绪，也没关系'
+                  const note = dayDetail.journals[0]
+                  const noteCount = Math.max(
+                    dayDetail.journals.length,
+                    dayDetail.journal_entries || 0
+                  )
+                  const moodCounts = calendarDayMoodCounts(dayDetail)
+                  const reflection = dayReflection(
+                    emotion,
+                    active,
+                    future,
+                    dayNumber
+                  )
+                  return (
+                    <>
+                      <View
+                        className={`mood-scene mood-scene--${scene.tone} mood-scene--variant-${
+                          dayNumber % 4
+                        }`}
+                      >
+                        <View className='mood-scene__glow' />
+                        <View className='mood-scene__sun' />
+                        <View className='mood-scene__ridge mood-scene__ridge--back' />
+                        <View className='mood-scene__ridge mood-scene__ridge--front' />
+                        <View className='mood-scene__caption'>
+                          <Text className='mood-scene__emotion'>
+                            {sceneEmotion}
+                          </Text>
+                          <Text className='mood-scene__meta'>
+                            {sceneMeta}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View className='day-story__passage'>
+                        <Text className='day-story__passage-label'>
+                          {note?.note
+                            ? noteCount > 1
+                              ? `那天的你，写下了这些 · 共 ${noteCount} 条`
+                              : '那天的你，写下了这些'
+                            : future
+                              ? '写给还在前面的那一天'
+                              : '想轻轻对那天的你说'}
+                        </Text>
+                        {note?.note ? (
+                          <Text className='day-story__quote'>
+                            {note.note}
+                          </Text>
+                        ) : (
+                          reflection.map((line) => (
+                            <Text
+                              key={line}
+                              className='day-story__quote-line'
+                            >
+                              {line}
+                            </Text>
+                          ))
+                        )}
+                      </View>
+
+                      {active && moodCounts.length > 1 && (
+                        <View className='day-story__mix'>
+                          {moodCounts
+                            .slice(0, 4)
+                            .map(([mood, count]) => (
+                              <View
+                                key={mood}
+                                className='day-story__mix-item'
+                              >
+                                <View
+                                  className='day-story__mix-dot'
+                                  style={{
+                                    backgroundColor:
+                                      emotionSceneMeta(mood).color
+                                  }}
+                                />
+                                <Text>
+                                  {emotionLabel(mood) || mood} {count}
+                                </Text>
+                              </View>
+                            ))}
+                        </View>
+                      )}
+                    </>
+                  )
+                })()}
+              </View>
+            )}
         </View>
       </View>
     </>

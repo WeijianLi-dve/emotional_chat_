@@ -83,6 +83,7 @@ const requiredApiContracts = [
   '/auth/refresh',
   '/chat/sessions/',
   '/export?format=',
+  '/growth/calendar/day',
   '/growth/plans',
   '/growth/reminders',
   '/memory/users/',

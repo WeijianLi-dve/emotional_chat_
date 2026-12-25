@@ -2057,6 +2057,7 @@ POST /auth/sso/exchange
 
 ```http
 GET   /growth/calendar?year=2026&month=11
+GET   /growth/calendar/day?date=2026-12-25
 GET   /growth/plans
 POST  /growth/plans
 PATCH /growth/plans/{plan_id}
@@ -2090,6 +2091,11 @@ GET   /growth/reminders/stats?days=30
 `emotion_analyses` 记录；同一 `message_id` 不会重复计数。返回字段包括
 `dominant_emotion`、`emotion_mix`、`mixed_emotion`、`average_intensity`
 和成长打卡心情（`checkin_moods`、`checkin_dominant_emotion`）。
+
+`/growth/calendar/day` 用于情绪日历按日加载。接口只接受 `YYYY-MM-DD`，返回该日
+与月度日历一致的情绪聚合，并附带当前用户的当天日记 `journals`（正文已解密）。
+日期格式非法时返回 `422`；跨用户日记不会出现在响应中。小程序点击日期或左右
+滑动内容时只请求当前选中的一天，不再让整月内容参与横向轮播。
 
 当天存在非平静情绪时，按非平静情绪的总强度选择主要标签，避免大量中性问答把
 情绪日历覆盖成“平静”；没有非平静情绪时才显示“平静”。当天只有打卡、没有聊天

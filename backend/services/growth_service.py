@@ -6,7 +6,8 @@ import calendar
 import json
 import uuid
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date as date_type
+from datetime import datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
@@ -237,6 +238,64 @@ class GrowthService:
             "dominant_emotion": dominant_overall,
             "emotion_method": "non_calm_intensity_sum",
             "days": days,
+        }
+
+    def emotion_calendar_day(
+        self,
+        user_id: str,
+        *,
+        date_value: str,
+    ) -> Dict[str, Any]:
+        """Return one user-owned calendar day and its decrypted journal notes."""
+        try:
+            target_day = date_type.fromisoformat(date_value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("日期格式应为 YYYY-MM-DD") from exc
+
+        calendar_data = self.emotion_calendar(
+            user_id,
+            year=target_day.year,
+            month=target_day.month,
+        )
+        day_payload = next(
+            (
+                item
+                for item in calendar_data["days"]
+                if item["date"] == target_day.isoformat()
+            ),
+            None,
+        )
+        if day_payload is None:
+            raise ValueError("日期不在可查询的日历范围内")
+
+        local_tz = ZoneInfo("Asia/Shanghai")
+        start_local = datetime.combine(
+            target_day,
+            time.min,
+            tzinfo=local_tz,
+        )
+        start = start_local.astimezone(timezone.utc).replace(tzinfo=None)
+        end = (
+            (start_local + timedelta(days=1))
+            .astimezone(timezone.utc)
+            .replace(tzinfo=None)
+        )
+        with DatabaseManager() as db:
+            journal_rows = (
+                db.db.query(MoodJournalEntry)
+                .filter(
+                    MoodJournalEntry.user_id == user_id,
+                    MoodJournalEntry.created_at >= start,
+                    MoodJournalEntry.created_at < end,
+                )
+                .order_by(MoodJournalEntry.created_at.desc())
+                .all()
+            )
+        return {
+            **day_payload,
+            "journals": [
+                self._serialize_journal(row) for row in journal_rows
+            ],
         }
 
     @staticmethod

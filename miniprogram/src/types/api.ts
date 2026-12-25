@@ -122,7 +122,20 @@ export interface EmotionCalendarDay {
   checkins: number
   journal_entries: number
   journal_moods?: Record<string, number>
+  checkin_moods?: Record<string, number>
+  emotions?: Record<string, number>
+  emotion_mix?: Array<{
+    emotion: string
+    count: number
+    total_intensity: number
+  }>
+  mixed_emotion?: boolean
   progress?: number | null
+}
+
+export interface EmotionCalendarDayDetail
+  extends EmotionCalendarDay {
+  journals: MoodJournalEntry[]
 }
 
 export interface EmotionCalendar {
